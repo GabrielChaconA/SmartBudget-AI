@@ -1,105 +1,51 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { computed } from 'vue'
+import { TrendingUp } from '@lucide/vue'
+import ChangeText from '@/components/common/ChangeText.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import HideButton from '@/components/common/HideButton.vue'
+import SectionTitle from '@/components/common/SectionTitle.vue'
 import { Button } from '@/components/ui/button'
-import { formatCurrency } from '@/lib/data'
-import { useUser } from '@/composables/useUser'
+import { Card, CardContent } from '@/components/ui/card'
 import { useInvestments } from '@/composables/useInvestments'
-import { Layers, Building2, Bitcoin, Dices, Eye, EyeOff } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { useMoney } from '@/composables/useMoney'
+import { useUser } from '@/composables/useUser'
+import { categoryIcons } from '@/lib/investments'
 
-const { user, isItemVisible, toggleItemVisibility } = useUser()
-const { activeCategories, totalPortfolioValue, exchangeRate } = useInvestments()
+const { isItemVisible } = useUser()
+const { activeCategories, totalPortfolioValue } = useInvestments()
+const { money } = useMoney()
 
-const displayCurrency = computed(() => user.value?.currency || 'MXN')
-
-const getDisplayValue = (val: number) => {
-  if (!val) return 0
-  const userCurrency = user.value?.currency || 'MXN'
-  if (userCurrency === 'MXN' && displayCurrency.value === 'USD') return val / exchangeRate.value
-  if (userCurrency === 'USD' && displayCurrency.value === 'MXN') return val * exchangeRate.value
-  return val
-}
-
-const getReturnAmount = (value: number, returnPercent: number) => {
-  if (!value || !returnPercent) return 0
-  return value - (value / (1 + returnPercent / 100))
-}
-
-const categoryIcons: Record<string, any> = {
-  etfs: Layers,
-  stocks: Building2,
-  crypto: Bitcoin,
-  bets: Dices
-}
-
-// Same filter as the Summary card in InvestmentsView when activeCat === 'all'
-const visibleCategories = computed(() =>
-  activeCategories.value.filter(c => c.id !== 'all' && c.value > 0)
-)
+const visible = computed(() => isItemVisible('invest_summary'))
+const categories = computed(() => activeCategories.value.filter((c) => c.id !== 'all' && c.value > 0))
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <div class="flex items-center justify-between">
-      <h2 class="text-lg font-semibold tracking-tight text-foreground">{{ $t('investments.title') }}</h2>
-      <RouterLink to="/investments" class="text-sm font-medium text-primary hover:underline">
-        {{ $t('common.manage') }}
-      </RouterLink>
-    </div>
-
-    <Card class="border-border transition-colors">
-      <CardHeader>
-        <div class="flex items-center justify-between">
-          <CardTitle class="text-base flex items-center gap-2">
-            {{ $t('common.summary') }}
-            <Button variant="ghost" size="icon" @click.stop="toggleItemVisibility('invest_summary')" class="h-6 w-6 text-muted-foreground hover:text-foreground">
-              <Eye v-if="isItemVisible('invest_summary')" class="size-3" />
-              <EyeOff v-else class="size-3" />
-            </Button>
-          </CardTitle>
-        </div>
-        <CardDescription>{{ $t('investments.portfolioBreakdown') }}</CardDescription>
-      </CardHeader>
-      <CardContent class="flex flex-col gap-3">
-        <template v-if="visibleCategories.length > 0">
-          <div v-for="cat in visibleCategories" :key="cat.id" class="flex items-center justify-between">
-            <span class="text-sm text-muted-foreground flex items-center gap-2">
-              <component :is="categoryIcons[cat.id]" class="size-4" />
-              {{ cat.label }}
+  <section class="flex flex-col gap-3">
+    <SectionTitle :title="$t('investments.title')" to="/investments" :link-label="$t('common.manage')" />
+    <Card class="py-0 sm:py-0">
+      <CardContent v-if="categories.length" class="px-0 sm:px-0">
+        <ul class="divide-y divide-border">
+          <li v-for="cat in categories" :key="cat.id" class="flex items-center gap-4 px-5 py-4 sm:px-6">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+              <component :is="categoryIcons[cat.id]" class="size-5" aria-hidden="true" />
             </span>
-            <div class="flex flex-col items-end">
-              <span class="font-semibold tabular-nums text-foreground">
-                <span v-if="isItemVisible('invest_summary')">{{ formatCurrency(getDisplayValue(cat.value), displayCurrency) }}</span>
-                <span v-else>••••••</span>
-              </span>
-              <span v-if="isItemVisible('invest_summary') && cat.returnPercent" :class="[
-                'text-[10px] sm:text-xs font-medium tabular-nums flex items-center mt-0.5',
-                cat.returnPercent >= 0 ? 'text-primary' : 'text-destructive'
-              ]">
-                {{ cat.returnPercent > 0 ? '+' : '' }}{{ cat.returnPercent.toFixed(1) }}%
-                <span class="ml-1 opacity-80 font-normal">({{ cat.returnPercent > 0 ? '+' : '' }}{{ formatCurrency(getDisplayValue(getReturnAmount(cat.value, cat.returnPercent)), displayCurrency) }})</span>
-              </span>
-            </div>
-          </div>
-        </template>
-
-        <div v-else class="text-sm text-muted-foreground text-center py-2">
-          {{ $t('investments.noInvestments') }}
-        </div>
-
-        <div class="h-px w-full bg-border my-1"></div>
-
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-foreground">{{ $t('common.total') }}</span>
-          <span class="font-bold tabular-nums text-primary">
-            <span v-if="isItemVisible('invest_summary')">
-              {{ formatCurrency(getDisplayValue(totalPortfolioValue), displayCurrency) }}
+            <span class="min-w-0 flex-1 truncate font-medium text-foreground">{{ $t(`investments.categories.${cat.id}`) }}</span>
+            <span class="text-right">
+              <span class="block font-semibold text-foreground tabular-nums">{{ visible ? money(cat.value) : '••••••' }}</span>
+              <ChangeText v-if="visible" class="text-xs" :percent="cat.returnPercent" :amount="cat.value - cat.investedValue" />
             </span>
-            <span v-else>••••••</span>
-          </span>
+          </li>
+        </ul>
+        <div class="flex items-center gap-1 border-t border-border bg-muted/40 px-5 py-3 sm:px-6">
+          <span class="text-sm font-medium text-muted-foreground">{{ $t('common.total') }}</span>
+          <HideButton item="invest_summary" />
+          <span class="ml-auto text-lg font-semibold text-foreground tabular-nums">{{ visible ? money(totalPortfolioValue) : '••••••' }}</span>
         </div>
       </CardContent>
+      <EmptyState v-else :icon="TrendingUp" :title="$t('investments.noInvestments')" :hint="$t('investments.noInvestmentsHint')">
+        <Button as-child variant="outline"><RouterLink to="/investments">{{ $t('investments.addInvestment') }}</RouterLink></Button>
+      </EmptyState>
     </Card>
-  </div>
+  </section>
 </template>

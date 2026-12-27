@@ -1,6 +1,5 @@
 import * as echarts from 'echarts/core'
 import { useDark } from '@vueuse/core'
-import { computed } from 'vue'
 
 export const useChartTheme = () => {
   const isDark = useDark()

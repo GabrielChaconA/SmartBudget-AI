@@ -43,7 +43,7 @@ export const fmpService = {
       const quotes = await Promise.all(
         popularTickers.map(t => finnhubService.getQuote(t).then(q => ({ symbol: t, q })).catch(() => null))
       )
-      const valid = quotes.filter(q => q !== null) as { symbol: string, q: any }[]
+      const valid = quotes.filter(q => q !== null && q.q?.c > 0 && (type === 'gainers' ? q.q.dp > 0 : q.q.dp < 0)) as { symbol: string, q: any }[]
       
       const movers = valid.map(item => ({
         symbol: item.symbol,

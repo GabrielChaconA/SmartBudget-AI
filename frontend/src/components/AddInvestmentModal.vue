@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/composables/useUser'
+import { useI18n } from 'vue-i18n'
+import ErrorNote from '@/components/common/ErrorNote.vue'
+import NativeSelect from '@/components/common/NativeSelect.vue'
 import { exchangeRateService } from '@/services/exchangeRate'
 
 const props = defineProps<{
@@ -25,6 +28,11 @@ const emit = defineEmits<{
 }>()
 
 const { addInvestment, user } = useUser()
+
+const { t } = useI18n()
+const errorMessage = ref('')
+const types = computed(() => ['etfs', 'stocks', 'crypto', 'bets'].map((value) => ({ value, label: t(`investments.types.${value}`) })))
+const currencies = [{ value: 'MXN', label: 'MXN' }, { value: 'USD', label: 'USD' }]
 
 const symbol = ref('')
 const quantity = ref<number | ''>('')
@@ -41,6 +49,7 @@ onMounted(async () => {
 
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
+    errorMessage.value = ''
     if (props.initialCategory) {
       type.value = props.initialCategory
     }
@@ -56,7 +65,7 @@ const handleSave = async () => {
   // Check if investment already exists
   const exists = user.value?.investments?.some((i: any) => i.symbol.toUpperCase() === symbol.value.toUpperCase())
   if (exists) {
-    alert("Ya tienes esta inversión registrada. Usa la opción de compra/venta haciendo clic en ella desde la tabla principal.")
+    errorMessage.value = t('investments.alreadyExists')
     return
   }
 
@@ -68,7 +77,7 @@ const handleSave = async () => {
 
   const valueInMxn = userCurrency === 'MXN' ? deduct_amount : deduct_amount * exchangeRate.value;
   if (valueInMxn < 20) {
-    alert("El monto mínimo de inversión es de $20 MXN (o equivalente en USD).")
+    errorMessage.value = t('investments.minimum')
     return
   }
 
@@ -92,71 +101,34 @@ const handleSave = async () => {
     type.value = 'etfs'
     currency.value = props.defaultCurrency || 'MXN'
     emit('update:open', false)
+  } else {
+    errorMessage.value = t('common.error')
   }
 }
 </script>
 
 <template>
   <Dialog :open="open" @update:open="$emit('update:open', $event)">
-    <DialogContent class="sm:max-w-[425px]">
+    <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Add Investment</DialogTitle>
-        <DialogDescription>
-          Record a new investment.
-        </DialogDescription>
+        <DialogTitle>{{ $t('investments.addInvestment') }}</DialogTitle>
+        <DialogDescription>{{ $t('investments.addDesc') }}</DialogDescription>
       </DialogHeader>
-      
-      <div class="grid gap-4 py-4">
-        
-        <div class="space-y-2" v-if="!initialCategory">
-          <Label>Type</Label>
-          <select v-model="type" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-            <option value="etfs">ETF</option>
-            <option value="stocks">Company (Stock)</option>
-            <option value="crypto">Cryptocurrency</option>
-            <option value="bets">Bet</option>
-          </select>
+      <div class="grid gap-5">
+        <ErrorNote v-if="errorMessage">{{ errorMessage }}</ErrorNote>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="grid gap-2"><Label for="inv-type">{{ $t('investments.type') }}</Label><NativeSelect id="inv-type" v-model="type" :options="types" /></div>
+          <div class="grid gap-2"><Label for="inv-currency">{{ $t('common.currency') }}</Label><NativeSelect id="inv-currency" v-model="currency" :options="currencies" /></div>
         </div>
-
-        <div class="space-y-2">
-          <Label>Symbol / Ticker</Label>
-          <Input 
-            v-model="symbol" 
-            placeholder="e.g., VOO, AAPL, BTC..." 
-            autocomplete="off"
-            class="uppercase"
-          />
+        <div class="grid gap-2"><Label for="inv-symbol">{{ $t('investments.symbol') }}</Label><Input id="inv-symbol" v-model="symbol" placeholder="VOO, AAPL, BTC…" autocomplete="off" class="uppercase placeholder:normal-case" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="grid gap-2"><Label for="inv-quantity">{{ $t('investments.quantity') }}</Label><Input id="inv-quantity" v-model="quantity" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
+          <div class="grid gap-2"><Label for="inv-price">{{ $t('investments.avgPrice') }}</Label><Input id="inv-price" v-model="averagePrice" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
         </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div class="space-y-2">
-            <Label>Number of Shares</Label>
-            <Input type="number" v-model="quantity" placeholder="0.00" step="any" />
-          </div>
-          <div class="space-y-2">
-            <Label>Avg Price per Share</Label>
-            <Input type="number" v-model="averagePrice" placeholder="0.00" step="any" />
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <Label>Currency</Label>
-          <select v-model="currency" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-            <option value="MXN">Pesos (MXN)</option>
-            <option value="USD">Dollars (USD)</option>
-          </select>
-        </div>
-
       </div>
       <DialogFooter>
-        <Button variant="outline" @click="$emit('update:open', false)">Cancel</Button>
-        <Button 
-          @click="handleSave" 
-          :disabled="isSubmitting || !symbol || !quantity || !averagePrice"
-          class="bg-gradient-to-r from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700 text-white rounded-lg h-8 px-4 text-xs font-semibold"
-        >
-          Save
-        </Button>
+        <Button variant="outline" @click="$emit('update:open', false)">{{ $t('common.cancel') }}</Button>
+        <Button :disabled="isSubmitting || !symbol || !quantity || !averagePrice" @click="handleSave">{{ $t('common.save') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

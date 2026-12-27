@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import ErrorNote from '@/components/common/ErrorNote.vue'
 import { useUser } from '@/composables/useUser'
 
 const props = defineProps<{
@@ -25,6 +26,7 @@ const { user, updateProfile } = useUser()
 
 const name = ref('')
 const isSubmitting = ref(false)
+const failed = ref(false)
 
 // Initialize name when modal opens
 watch(() => props.open, (isOpen) => {
@@ -40,37 +42,26 @@ const handleSave = async () => {
   const success = await updateProfile({ name: name.value })
   isSubmitting.value = false
   
-  if (success) {
-    emit('update:open', false)
-  }
+  failed.value = !success
+  if (success) emit('update:open', false)
 }
 </script>
 
 <template>
   <Dialog :open="open" @update:open="$emit('update:open', $event)">
-    <DialogContent class="sm:max-w-[425px]">
+    <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Edit Profile</DialogTitle>
-        <DialogDescription>
-          Update your personal information.
-        </DialogDescription>
+        <DialogTitle>{{ $t('profile.editProfile') }}</DialogTitle>
+        <DialogDescription>{{ $t('editProfile.description') }}</DialogDescription>
       </DialogHeader>
-      
-      <div class="grid gap-4 py-4">
-        <div class="space-y-2">
-          <Label for="name">Name</Label>
-          <Input 
-            id="name"
-            v-model="name" 
-            placeholder="Your full name" 
-            autocomplete="name"
-          />
-        </div>
+      <div class="grid gap-2">
+        <Label for="profile-name">{{ $t('editProfile.name') }}</Label>
+        <Input id="profile-name" v-model="name" autocomplete="name" />
+        <ErrorNote v-if="failed">{{ $t('common.error') }}</ErrorNote>
       </div>
-
       <DialogFooter>
-        <Button variant="outline" @click="$emit('update:open', false)" :disabled="isSubmitting">Cancel</Button>
-        <Button @click="handleSave" :disabled="isSubmitting || !name.trim()" class="bg-green-600 hover:bg-green-700 text-white">Save Changes</Button>
+        <Button variant="outline" @click="$emit('update:open', false)">{{ $t('common.cancel') }}</Button>
+        <Button :disabled="isSubmitting || !name.trim()" @click="handleSave">{{ $t('editProfile.save') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

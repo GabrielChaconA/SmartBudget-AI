@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, RefreshCw, AlertCircle, Search, Trophy } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
+import { ArrowLeft, Info, RefreshCw, Search, TrendingDown, TrendingUp, Trophy } from '@lucide/vue'
+import ChangeText from '@/components/common/ChangeText.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorNote from '@/components/common/ErrorNote.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import SegmentedControl from '@/components/common/SegmentedControl.vue'
 import DashboardLayout from '@/components/DashboardLayout.vue'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { fmpService } from '@/services/financialModelingPrep'
@@ -27,14 +32,18 @@ const leagueLogos = ref<Record<string, string>>({})
 const selectedSport = ref<string | null>(null)
 const lastUpdate = ref<Date | null>(null)
 const searchQuery = ref('')
-const showGainers = ref(true)
-const showBetaAlert = ref(false)
+const { t, locale } = useI18n()
+const direction = ref('gainers')
+const directions = computed(() => [
+  { value: 'gainers', label: t('market.gainers'), icon: TrendingUp },
+  { value: 'losers', label: t('market.losers'), icon: TrendingDown },
+])
+const pickingSport = computed(() => category.value === 'bets' && !selectedSport.value)
 let pollInterval: ReturnType<typeof setInterval> | null = null
 
-watch(category, (newCat) => {
-  if (newCat === 'bets') {
-    showBetaAlert.value = true
-  }
+watch(direction, () => {
+  items.value = []
+  fetchGainers()
 })
 
 const fetchGainers = async () => {
@@ -46,7 +55,7 @@ const fetchGainers = async () => {
   isLoading.value = true
   isError.value = false
   try {
-    const type = showGainers.value ? 'gainers' : 'losers'
+    const type = direction.value as 'gainers' | 'losers'
     if (category.value === 'etfs' || category.value === 'stocks') {
       const data = await fmpService.getMarketMovers(type)
       items.value = data.map((item: any) => ({
@@ -97,8 +106,6 @@ onMounted(() => {
   pollInterval = setInterval(fetchGainers, 30000)
   
   if (category.value === 'bets') {
-     showBetaAlert.value = true
-
      TOP_SPORTS.forEach(async (sport) => {
         const logo = await apiSportsService.getLeagueLogo(sport.title, sport.key)
         if (logo) leagueLogos.value[sport.key] = logo
@@ -110,18 +117,23 @@ onUnmounted(() => {
   if (pollInterval) clearInterval(pollInterval)
 })
 
-const getCategoryName = (cat: string) => {
-  switch(cat) {
-    case 'etfs': return showGainers.value ? 'Top ETFs' : 'Bottom ETFs'
-    case 'stocks': return showGainers.value ? 'Top Companies' : 'Bottom Companies'
-    case 'crypto': return showGainers.value ? 'Top Crypto Gainers' : 'Top Crypto Losers'
-    case 'bets': 
-      if (selectedSport.value) {
-         return TOP_SPORTS.find(s => s.key === selectedSport.value)?.title || 'Bets'
-      }
-      return 'Top Sports'
-    default: return 'Top Options'
-  }
+const title = computed(() => {
+  if (category.value === 'crypto') return t('market.crypto')
+  if (category.value !== 'bets') return t('market.stocks')
+  return TOP_SPORTS.find((s) => s.key === selectedSport.value)?.title ?? t('market.sports')
+})
+const matchDate = (value: string) =>
+  new Date(value).toLocaleString(locale.value === 'en' ? 'en-US' : 'es-MX', { dateStyle: 'medium', timeStyle: 'short' })
+
+// Cada casa manda los resultados en distinto orden: siempre se muestran local, empate, visitante.
+const outcomes = (match: OddsEvent, bookmaker: OddsEvent['bookmakers'][number]) => {
+  const list = bookmaker.markets[0]?.outcomes ?? []
+  const find = (name: string) => list.find((o) => o.name === name)
+  return [
+    { label: t('market.home'), price: find(match.home_team)?.price },
+    { label: t('market.draw'), price: find('Draw')?.price },
+    { label: t('market.away'), price: find(match.away_team)?.price },
+  ].filter((o): o is { label: string; price: number } => o.price !== undefined)
 }
 
 const filteredItems = computed(() => {
@@ -150,218 +162,73 @@ const goBack = () => {
 
 <template>
   <DashboardLayout>
-    <div class="mx-auto max-w-4xl">
-      <header class="pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="flex items-center gap-4">
-          <Button variant="outline" size="icon" @click="goBack">
-            <ArrowLeft class="size-4" />
-          </Button>
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-              {{ getCategoryName(category) }}
-            </h1>
-            <p class="mt-1 text-sm text-muted-foreground">
-              {{ category === 'bets' && !selectedSport 
-                 ? 'Select a sport to see upcoming betting odds.' 
-                 : 'Live updates of the top options in the market.' }}
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-col items-end gap-2" v-if="!(category === 'bets' && !selectedSport)">
-          <div class="flex items-center gap-3">
-            <span v-if="lastUpdate" class="text-xs text-muted-foreground animate-pulse">
-              Last updated: {{ lastUpdate.toLocaleTimeString() }}
-            </span>
-            <Button variant="outline" size="sm" @click="fetchGainers" :disabled="isLoading">
-              <RefreshCw class="size-4 mr-2" :class="{ 'animate-spin': isLoading }" />
-              Refresh
-            </Button>
-          </div>
-          <span v-if="isError" class="text-xs text-destructive flex items-center gap-1">
-            <AlertCircle class="size-3" /> Error fetching live data
-          </span>
-        </div>
-      </header>
-
-      <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4" v-if="category !== 'bets'">
-        <div class="relative w-full sm:max-w-sm">
-          <Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input 
-            v-model="searchQuery" 
-            placeholder="Search by name or ticker..." 
-            class="pl-9 bg-card"
-          />
-        </div>
-        <div class="flex items-center gap-3 bg-card px-4 py-2 rounded-lg border border-border">
-          <span class="text-sm font-medium cursor-pointer" :class="{ 'text-muted-foreground': showGainers }" @click="showGainers = false; fetchGainers()">
-            Losers
-          </span>
-          
-          <button 
-            @click="showGainers = !showGainers; fetchGainers()"
-            class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            :class="showGainers ? 'bg-green-500' : 'bg-red-500'"
-          >
-            <span 
-              class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-300 ease-in-out"
-              :class="showGainers ? 'translate-x-5' : 'translate-x-0'"
-            />
-          </button>
-
-          <span class="text-sm font-medium cursor-pointer" :class="{ 'text-muted-foreground': !showGainers }" @click="showGainers = true; fetchGainers()">
-            Gainers
-          </span>
-        </div>
+    <div class="flex flex-col gap-6 sm:gap-8">
+      <div class="flex flex-col gap-4">
+        <button type="button" class="inline-flex h-9 w-fit items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground" @click="goBack"><ArrowLeft class="size-4" aria-hidden="true" />{{ $t('common.back') }}</button>
+        <PageHeader :title="title" :subtitle="$t(pickingSport ? 'market.pickSport' : category === 'bets' ? 'market.oddsHint' : category === 'crypto' ? 'market.subtitle' : 'market.stocksHint')">
+          <Button v-if="!pickingSport" variant="outline" :disabled="isLoading" @click="fetchGainers"><RefreshCw :class="isLoading ? 'animate-spin' : ''" />{{ $t('common.refresh') }}</Button>
+        </PageHeader>
       </div>
+      <ErrorNote v-if="isError">{{ $t('market.error') }}</ErrorNote>
 
-      <!-- BETS CATEGORY -->
       <template v-if="category === 'bets'">
-        <!-- Phase 1: Sports Selection -->
-        <div v-if="!selectedSport" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          <Card 
-            v-for="sport in TOP_SPORTS" 
-            :key="sport.key"
-            class="cursor-pointer hover:border-primary/50 transition-colors bg-card group"
-            @click="selectSport(sport.key)"
-          >
-            <CardContent class="p-6 flex flex-col items-center justify-center text-center gap-3">
-              <div class="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform overflow-hidden">
-                <img v-if="leagueLogos[sport.key]" :src="leagueLogos[sport.key]" class="size-8 object-contain" />
-                <Trophy v-else class="size-6" />
-              </div>
-              <div>
-                <h3 class="font-semibold text-foreground">{{ sport.title }}</h3>
-                <p class="text-xs text-muted-foreground mt-1">{{ sport.description }}</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <p class="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground"><Info class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{{ $t('market.betaNote') }}</p>
 
-        <!-- Phase 2: Matches & Odds -->
-        <div v-else>
-          <div v-if="isLoading" class="text-center py-12 text-muted-foreground">
-            <RefreshCw class="size-8 animate-spin mx-auto mb-4" />
-            <p>Loading upcoming matches...</p>
-          </div>
-          <div v-else-if="betsItems.length === 0" class="text-center py-12 text-muted-foreground">
-            <p>No upcoming matches found for this sport.</p>
-          </div>
-          <div v-else class="grid gap-6">
-            <Card v-for="match in betsItems" :key="match.id" class="border-border">
-              <CardHeader class="bg-muted/30 pb-4">
-                <div class="flex items-center justify-between">
-                  <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                     <img v-if="selectedSport && leagueLogos[selectedSport]" :src="leagueLogos[selectedSport]" class="size-4 object-contain" />
-                     <Trophy v-else class="size-3" />
-                     {{ match.sport_title }}
-                  </span>
-                  <span class="text-xs text-muted-foreground">{{ new Date(match.commence_time).toLocaleString() }}</span>
-                </div>
-                <CardTitle class="flex items-center gap-4 mt-4">
-                   <div class="flex-1 flex items-center justify-end gap-3 text-right">
-                     <span class="text-lg font-bold">{{ match.home_team }}</span>
-                     <img v-if="teamLogos[match.home_team]" :src="teamLogos[match.home_team]" alt="Logo" class="size-8 object-contain" />
-                     <div v-else class="size-8 rounded-full overflow-hidden bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 border border-primary/20">
-                        {{ match.home_team.substring(0,2).toUpperCase() }}
-                     </div>
-                   </div>
-                   <div class="px-3 py-1 bg-muted rounded-md text-xs font-bold text-muted-foreground">VS</div>
-                   <div class="flex-1 flex items-center justify-start gap-3 text-left">
-                     <img v-if="teamLogos[match.away_team]" :src="teamLogos[match.away_team]" alt="Logo" class="size-8 object-contain" />
-                     <div v-else class="size-8 rounded-full overflow-hidden bg-destructive/10 text-destructive flex items-center justify-center font-bold text-xs shrink-0 border border-destructive/20">
-                        {{ match.away_team.substring(0,2).toUpperCase() }}
-                     </div>
-                     <span class="text-lg font-bold">{{ match.away_team }}</span>
-                   </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent class="p-0">
-                <div v-if="!match.bookmakers || match.bookmakers.length === 0" class="p-4 text-center text-sm text-muted-foreground">
-                  No odds available
-                </div>
-                <div v-else class="divide-y divide-border">
-                   <div v-for="bookmaker in match.bookmakers" :key="bookmaker.title" class="flex flex-col sm:flex-row sm:items-center justify-between p-4 hover:bg-muted/10 transition-colors">
-                     <div class="font-medium text-sm text-foreground mb-3 sm:mb-0 w-32 flex items-center gap-2">
-                       <AssetLogo :symbol="bookmaker.title.substring(0,2).toUpperCase()" />
-                       {{ bookmaker.title }}
-                     </div>
-                     <div class="flex gap-2 flex-wrap sm:flex-nowrap">
-                       <div v-for="outcome in bookmaker.markets[0].outcomes" :key="outcome.name" class="bg-card border border-border rounded-md px-3 py-1.5 flex flex-col items-center min-w-[80px]">
-                         <span class="text-[10px] text-muted-foreground uppercase truncate w-full text-center">{{ outcome.name === match.home_team ? 'Home' : (outcome.name === match.away_team ? 'Away' : 'Draw') }}</span>
-                         <span class="font-bold text-sm tabular-nums text-foreground">{{ outcome.price.toFixed(2) }}</span>
-                       </div>
-                     </div>
-                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        <div v-if="pickingSport" class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          <button v-for="sport in TOP_SPORTS" :key="sport.key" type="button" class="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-5 text-center transition-colors hover:border-primary/60" @click="selectSport(sport.key)">
+            <span class="flex size-14 items-center justify-center rounded-2xl bg-muted text-foreground">
+              <img v-if="leagueLogos[sport.key]" :src="leagueLogos[sport.key]" alt="" class="size-9 object-contain" /><Trophy v-else class="size-6" aria-hidden="true" />
+            </span>
+            <span><span class="block font-semibold text-foreground">{{ sport.title }}</span><span class="mt-0.5 block text-xs text-muted-foreground">{{ sport.description }}</span></span>
+          </button>
+        </div>
+        <p v-else-if="isLoading && !betsItems.length" class="py-12 text-center text-muted-foreground">{{ $t('common.loading') }}</p>
+        <Card v-else-if="!betsItems.length"><EmptyState :icon="Trophy" :title="$t('market.noMatches')" /></Card>
+        <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card v-for="match in betsItems" :key="match.id" class="gap-0 py-0 sm:py-0">
+            <div class="flex justify-between gap-4 border-b border-border px-5 py-3 text-xs text-muted-foreground"><span class="truncate">{{ match.sport_title }}</span><span class="shrink-0">{{ matchDate(match.commence_time) }}</span></div>
+            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-5">
+              <template v-for="(team, i) in [match.home_team, match.away_team]" :key="team">
+                <span v-if="i" class="text-xs font-medium text-muted-foreground">vs</span>
+                <span class="flex min-w-0 flex-col items-center gap-2 text-center">
+                  <span class="flex size-12 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground"><img v-if="teamLogos[team]" :src="teamLogos[team]" alt="" class="size-9 object-contain" /><template v-else>{{ team.substring(0, 2).toUpperCase() }}</template></span>
+                  <span class="text-sm font-semibold text-foreground">{{ team }}</span>
+                </span>
+              </template>
+            </div>
+            <p v-if="!match.bookmakers?.length" class="border-t border-border px-5 py-4 text-center text-sm text-muted-foreground">{{ $t('market.noOdds') }}</p>
+            <div v-else class="max-h-64 overflow-y-auto border-t border-border">
+              <table class="w-full text-sm">
+                <thead class="sticky top-0 bg-card text-xs text-muted-foreground"><tr><th class="px-5 py-2.5 text-left font-medium">{{ $t('market.bookmaker') }}</th><th v-for="o in outcomes(match, match.bookmakers[0])" :key="o.label" class="px-2 py-2.5 text-right font-medium last:pr-5">{{ o.label }}</th></tr></thead>
+                <tbody class="divide-y divide-border"><tr v-for="b in match.bookmakers" :key="b.title"><td class="px-5 py-2.5 text-foreground">{{ b.title }}</td><td v-for="o in outcomes(match, b)" :key="o.label" class="px-2 py-2.5 text-right font-semibold text-foreground tabular-nums last:pr-5">{{ o.price.toFixed(2) }}</td></tr></tbody>
+              </table>
+            </div>
+          </Card>
         </div>
       </template>
 
-      <!-- STANDARD CATEGORIES -->
-      <Card class="border-border" v-else>
-        <CardContent class="divide-y divide-border p-0">
-          <div v-if="filteredItems.length === 0 && !isLoading" class="p-8 text-center text-muted-foreground">
-            No data available for this category or search query.
+      <template v-else>
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="relative w-full sm:max-w-sm">
+            <Search class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input v-model="searchQuery" type="search" :placeholder="$t('market.search')" :aria-label="$t('market.search')" class="pl-10" />
           </div>
-          <div
-            v-for="(h, index) in filteredItems"
-            :key="h.id"
-            class="flex items-center gap-4 px-4 py-4 sm:px-6 hover:bg-muted/30 transition-colors"
-          >
-            <span class="text-sm font-semibold text-muted-foreground w-6 text-center">
-              {{ index + 1 }}
-            </span>
-            <span :class="[
-              'flex size-10 items-center justify-center rounded-xl text-sm font-semibold shrink-0 overflow-hidden',
-              h.isPositive ? 'bg-primary/15 text-primary' : 'bg-destructive/15 text-destructive'
-            ]">
-              <AssetLogo :symbol="h.ticker" :fallback-icon="h.isPositive ? TrendingUp : TrendingDown" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-medium text-foreground">
-                {{ h.name }}
-              </p>
-              <p class="text-sm text-muted-foreground">{{ h.ticker }}</p>
-            </div>
-            <div class="text-right">
-              <p class="font-semibold text-foreground tabular-nums">
-                {{ formatCurrency(h.price) }}
-              </p>
-              <div class="flex items-center justify-end gap-2">
-                <span :class="[
-                  'inline-flex items-center gap-0.5 text-xs font-medium tabular-nums',
-                  h.isPositive ? 'text-primary' : 'text-destructive'
-                ]">
-                  <ArrowUpRight v-if="h.isPositive" class="size-3.5" />
-                  <ArrowDownRight v-else class="size-3.5" />
-                  {{ h.isPositive ? '+' : '' }}{{ h.changePct.toFixed(2) }}%
-                </span>
-                <span class="text-xs text-muted-foreground">24h</span>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          <SegmentedControl v-model="direction" :options="directions" :label="$t('market.title')" class="max-sm:flex max-sm:*:flex-1" />
+        </div>
+        <Card class="py-0 sm:py-0">
+          <p v-if="isLoading && !items.length" class="py-12 text-center text-muted-foreground">{{ $t('common.loading') }}</p>
+          <EmptyState v-else-if="!filteredItems.length" :icon="TrendingUp" :title="$t('common.noData')" />
+          <ol v-else class="divide-y divide-border">
+            <li v-for="(h, index) in filteredItems" :key="h.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-6">
+              <span class="w-6 shrink-0 text-center text-sm text-muted-foreground tabular-nums">{{ index + 1 }}</span>
+              <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground"><AssetLogo :symbol="h.ticker" :fallback-icon="h.isPositive ? TrendingUp : TrendingDown" /></span>
+              <span class="min-w-0 flex-1"><span class="block truncate font-semibold text-foreground">{{ h.name }}</span><span class="block text-sm text-muted-foreground">{{ h.ticker }}</span></span>
+              <span class="text-right"><span class="block font-semibold text-foreground tabular-nums">{{ formatCurrency(h.price, 'USD') }}</span><ChangeText class="text-xs" :percent="h.changePct ?? 0" /></span>
+            </li>
+          </ol>
+        </Card>
+        <p v-if="lastUpdate" class="text-center text-xs text-muted-foreground">{{ $t('investments.lastUpdate') }} {{ lastUpdate.toLocaleTimeString() }}</p>
+      </template>
     </div>
-
-    <!-- Beta Alert Dialog -->
-    <Dialog v-model:open="showBetaAlert">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle class="flex items-center gap-2 text-destructive">
-            <AlertCircle class="size-5" /> 
-            Sección en Desarrollo (Fase Beta)
-          </DialogTitle>
-          <DialogDescription class="pt-2 text-base">
-            La sección de <strong>Apuestas Deportivas</strong> se encuentra en fase de construcción. Puedes visualizar algunos campos de apuestas, equipos y momios (cuotas), pero aún estamos trabajando para implementar todas las funcionalidades (como apostar o ver resultados históricos).
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="destructive" @click="showBetaAlert = false">Entendido</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   </DashboardLayout>
 </template>

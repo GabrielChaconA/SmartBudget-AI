@@ -1,53 +1,37 @@
 <template>
   <Dialog :open="open" @update:open="$emit('update:open', $event)">
-    <DialogContent class="sm:max-w-[425px]">
+    <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Gestionar Dinero Libre</DialogTitle>
-        <DialogDescription>
-          Ingresa la cantidad que deseas agregar o quitar de tu cuenta principal (Cartera).
-        </DialogDescription>
+        <DialogTitle>{{ $t('money.title') }}</DialogTitle>
+        <DialogDescription>{{ $t('money.description') }}</DialogDescription>
       </DialogHeader>
-      <div class="grid gap-4 py-4">
-        <div v-if="errorMessage" class="p-3 text-sm rounded-md bg-destructive/15 text-destructive border border-destructive/20">
-          {{ errorMessage }}
-        </div>
-        
-        <div class="flex items-center gap-1 p-1 bg-muted rounded-lg w-full mb-2">
-          <button @click="mode = 'add'" :class="mode === 'add' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'" class="flex items-center justify-center gap-1.5 flex-1 py-1.5 text-xs font-medium rounded-md transition-all">
-            <PlusCircle class="size-3.5" /> Agregar
-          </button>
-          <button @click="mode = 'remove'" :class="mode === 'remove' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'" class="flex items-center justify-center gap-1.5 flex-1 py-1.5 text-xs font-medium rounded-md transition-all">
-            <MinusCircle class="size-3.5" /> Quitar
-          </button>
-        </div>
-
+      <div class="grid gap-5">
+        <ErrorNote v-if="errorMessage">{{ errorMessage }}</ErrorNote>
+        <SegmentedControl v-model="mode" block :options="modes" :label="$t('money.title')" />
         <div class="grid gap-2">
-          <div class="flex items-center justify-between">
-            <Label for="amount">Monto {{ user?.currency === 'USD' ? 'en USD' : 'en MXN' }}</Label>
-            <div v-if="mode === 'remove'" class="text-xs text-muted-foreground flex items-center gap-2">
-              <span>Disponible: {{ formatAvailable() }}</span>
-              <button @click="setMax" class="text-primary hover:underline font-medium cursor-pointer">Max</button>
-            </div>
+          <div class="flex items-center justify-between gap-3">
+            <Label for="amount">{{ $t('common.amount') }} ({{ user?.currency || 'MXN' }})</Label>
+            <button v-if="mode === 'remove'" type="button" class="text-xs font-medium text-primary hover:underline" @click="setMax">
+              {{ $t('common.useMax') }} {{ formatAvailable() }}
+            </button>
           </div>
-          <Input id="amount" type="number" min="0.01" step="0.01" v-model="amount" placeholder="Ej. 5000" />
-          <p v-if="user?.currency === 'USD' && exchangeRate" class="text-xs text-muted-foreground mt-1">
-            ≈ {{ (Number(amount || 0) * exchangeRate).toLocaleString('en-US', { style: 'currency', currency: 'MXN' }) }} MXN (tasa: {{ exchangeRate.toFixed(2) }})
-          </p>
+          <Input id="amount" v-model="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" class="h-14 text-2xl font-semibold tabular-nums md:text-2xl" />
+          <p v-if="user?.currency === 'USD' && exchangeRate" class="text-xs text-muted-foreground">≈ {{ (Number(amount || 0) * exchangeRate).toFixed(2) }} MXN</p>
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" @click="$emit('update:open', false)">Cancelar</Button>
-        <Button @click="submit" :disabled="!amount || amount <= 0 || loading">
-          <span v-if="loading">Procesando...</span>
-          <span v-else>{{ mode === 'add' ? 'Agregar Dinero' : 'Quitar Dinero' }}</span>
-        </Button>
+        <Button variant="outline" @click="$emit('update:open', false)">{{ $t('common.cancel') }}</Button>
+        <Button :disabled="!amount || Number(amount) <= 0 || loading" @click="submit">{{ loading ? $t('common.processing') : $t(`money.${mode}Action`) }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ErrorNote from '@/components/common/ErrorNote.vue';
+import SegmentedControl from '@/components/common/SegmentedControl.vue';
 import {
   Dialog,
   DialogContent,
@@ -59,6 +43,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatCurrency } from '@/lib/data';
 import { useUser } from '@/composables/useUser';
 import { exchangeRateService } from '@/services/exchangeRate';
 import { PlusCircle, MinusCircle } from '@lucide/vue'
@@ -70,7 +55,12 @@ const amount = ref<number | ''>('');
 const loading = ref(false);
 const errorMessage = ref('');
 const exchangeRate = ref(0);
-const mode = ref<'add'|'remove'>('add');
+const mode = ref('add');
+const { t } = useI18n();
+const modes = computed(() => [
+  { value: 'add', label: t('money.add'), icon: PlusCircle },
+  { value: 'remove', label: t('money.remove'), icon: MinusCircle },
+]);
 const { addFreeMoney, user, freeMoney } = useUser();
 
 watch(() => props.open, async (isOpen) => {
@@ -93,7 +83,7 @@ const formatAvailable = () => {
   if (user.value?.currency === 'USD' && exchangeRate.value > 0) {
     val /= exchangeRate.value;
   }
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: user.value?.currency || 'MXN' }).format(val);
+  return formatCurrency(val, user.value?.currency || 'MXN');
 }
 
 const setMax = () => {
@@ -116,7 +106,7 @@ const submit = async () => {
   
   if (mode.value === 'remove') {
     if (finalAmount > freeMoney.value + 0.01) { // 0.01 tolerance for floating point
-      errorMessage.value = 'No puedes quitar más dinero del que tienes disponible.';
+      errorMessage.value = t('money.overLimit');
       loading.value = false;
       return;
     }
@@ -128,7 +118,7 @@ const submit = async () => {
   if (success) {
     emit('update:open', false);
   } else {
-    errorMessage.value = 'Ocurrió un problema al procesar la operación.';
+    errorMessage.value = t('common.error');
   }
 };
 </script>

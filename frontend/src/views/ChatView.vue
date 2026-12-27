@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { ArrowUp, History, Plus, Settings, Sparkles, Trash2 } from '@lucide/vue'
+import { ArrowUp, History, Plus, SlidersHorizontal, Sparkles, Trash2 } from '@lucide/vue'
 import { isAxiosError } from 'axios'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import DashboardLayout from '@/components/DashboardLayout.vue'
 import AssistantSettingsDialog from '@/components/chat/AssistantSettingsDialog.vue'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -12,10 +13,12 @@ import { getInitials } from '@/lib/utils'
 import { aiChatService, type AiSettings, type ChatMessage, type ConversationSummary } from '@/services/aiChat'
 
 const MAX_LENGTH = 1000
-const STARTERS = ['debt', 'invest', 'spending', 'price']
+const STARTERS = ['portfolio', 'best', 'subscription', 'debt', 'history', 'price']
 
 const { t, locale } = useI18n()
 const { user, fetchUser } = useUser()
+const route = useRoute()
+const router = useRouter()
 
 const messages = ref<ChatMessage[]>([])
 const conversations = ref<ConversationSummary[]>([])
@@ -119,106 +122,99 @@ onMounted(async () => {
   } catch {
     error.value = t('chat.errors.load')
   }
+  // Pregunta elegida en Inicio: se envía una vez y se quita de la URL.
+  const question = route.query.q
+  if (typeof question === 'string' && question) {
+    router.replace({ path: '/chat' })
+    send(question)
+  }
 })
 </script>
 
 <template>
   <DashboardLayout>
-    <div class="mx-auto flex h-[calc(100vh-9.5rem)] max-w-3xl flex-col lg:h-[calc(100vh-7rem)]">
-      <header class="flex items-center gap-3 pb-4">
-        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <Sparkles class="size-5" />
-        </span>
-        <div class="min-w-0 flex-1">
-          <h1 class="text-lg font-semibold tracking-tight text-foreground">{{ $t('chat.title') }}</h1>
-          <p class="hidden text-sm text-muted-foreground sm:block">{{ $t('chat.subtitle') }}</p>
-        </div>
-        <Button variant="ghost" size="icon" :aria-label="$t('chat.newChat')" :title="$t('chat.newChat')" @click="newChat">
-          <Plus class="size-5" />
-        </Button>
-        <Button variant="ghost" size="icon" :aria-label="$t('chat.history')" :title="$t('chat.history')" :aria-expanded="showHistory" @click="showHistory = !showHistory">
-          <History class="size-5" />
-        </Button>
-        <Button variant="ghost" size="icon" :disabled="!settings" :aria-label="$t('chat.settings')" :title="$t('chat.settings')" @click="showSettings = true">
-          <Settings class="size-5" />
-        </Button>
-      </header>
-
-      <section v-if="showHistory" class="mb-4 max-h-56 shrink-0 overflow-y-auto rounded-2xl border border-border bg-card p-2" :aria-label="$t('chat.history')">
-        <p v-if="conversations.length === 0" class="p-3 text-sm text-muted-foreground">{{ $t('chat.noHistory') }}</p>
-        <div v-for="c in conversations" :key="c.id" class="flex items-center gap-1">
-          <button
-            type="button"
-            :class="['min-w-0 flex-1 truncate rounded-xl px-3 py-2 text-left text-sm hover:bg-muted', c.id === conversationId ? 'bg-muted font-medium' : '']"
-            @click="openConversation(c.id)"
-          >
-            {{ c.title }}
-          </button>
-          <Button variant="ghost" size="icon" class="shrink-0 text-muted-foreground hover:text-destructive" :aria-label="$t('chat.delete')" @click="removeConversation(c.id)">
-            <Trash2 class="size-4" />
-          </Button>
-        </div>
-      </section>
-
-      <div ref="scrollContainer" class="flex-1 space-y-5 overflow-y-auto rounded-2xl border border-border bg-card/40 p-4 sm:p-6" aria-live="polite">
-        <p v-if="messages.length === 0" class="text-sm leading-relaxed text-muted-foreground">{{ $t('chat.welcome') }}</p>
-
-        <div v-for="m in messages" :key="m.id" :class="['flex items-start gap-3', m.role === 'user' ? 'flex-row-reverse' : '']">
-          <Avatar class="size-8 border border-border">
-            <template v-if="m.role === 'user'">
-              <AvatarImage v-if="user?.avatar" :src="user.avatar" :alt="user.name || ''" />
-              <AvatarFallback class="text-xs font-medium">{{ getInitials(user?.name) }}</AvatarFallback>
-            </template>
-            <AvatarFallback v-else class="bg-primary/15 text-primary"><Sparkles class="size-4" /></AvatarFallback>
-          </Avatar>
-          <!-- Siempre como texto (nunca v-html): la respuesta del modelo no puede inyectar HTML. -->
-          <div
-            :class="[
-              'max-w-[80%] whitespace-pre-line break-words rounded-2xl px-4 py-3 text-sm leading-relaxed',
-              m.role === 'user' ? 'rounded-tr-sm bg-primary text-primary-foreground' : 'rounded-tl-sm bg-muted text-foreground'
-            ]"
-          >{{ m.content }}</div>
-        </div>
-
-        <div v-if="thinking" class="flex items-center gap-3" role="status" :aria-label="$t('chat.thinking')">
-          <Avatar class="size-8 border border-border">
-            <AvatarFallback class="bg-primary/15 text-primary"><Sparkles class="size-4" /></AvatarFallback>
-          </Avatar>
-          <div class="flex items-center gap-1 rounded-2xl rounded-tl-sm bg-muted px-4 py-3">
-            <span class="size-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
-            <span class="size-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
-            <span class="size-2 animate-bounce rounded-full bg-muted-foreground" />
+    <!-- Alto fijo: cabecera (4rem), márgenes y, en móvil, la barra inferior. -->
+    <div class="flex h-[calc(100dvh-11.5rem)] min-h-96 gap-6 sm:h-[calc(100dvh-12rem)] lg:h-[calc(100dvh-9rem)]">
+      <aside
+        :class="['min-h-0 w-full shrink-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3 lg:flex lg:w-64', showHistory ? 'flex' : 'hidden']"
+        :aria-label="$t('chat.history')"
+      >
+        <Button variant="outline" class="w-full" @click="newChat"><Plus />{{ $t('chat.newChat') }}</Button>
+        <p class="px-2 pt-1 text-xs font-medium text-muted-foreground">{{ $t('chat.history') }}</p>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <p v-if="conversations.length === 0" class="px-2 py-3 text-sm text-muted-foreground">{{ $t('chat.noHistory') }}</p>
+          <div v-for="c in conversations" :key="c.id" :class="['flex items-center rounded-xl pr-1', c.id === conversationId ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted']">
+            <button type="button" class="min-h-11 min-w-0 flex-1 truncate px-3 text-left text-sm" @click="openConversation(c.id)">{{ c.title }}</button>
+            <Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-destructive" :aria-label="`${$t('chat.delete')}: ${c.title}`" @click="removeConversation(c.id)"><Trash2 /></Button>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div v-if="messages.length === 0 && !isDisabled" class="flex flex-wrap gap-2 pt-4">
-        <Button v-for="s in STARTERS" :key="s" variant="outline" size="sm" class="rounded-full" @click="send($t(`chat.starters.${s}`))">
-          {{ $t(`chat.starters.${s}`) }}
-        </Button>
-      </div>
+      <section :class="['min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card lg:flex', showHistory ? 'hidden' : 'flex']">
+        <header class="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"><Sparkles class="size-5" aria-hidden="true" /></span>
+          <div class="min-w-0 flex-1">
+            <h1 class="truncate font-semibold text-foreground">{{ $t('chat.title') }}</h1>
+            <p class="hidden truncate text-sm text-muted-foreground sm:block">{{ $t('chat.subtitle') }}</p>
+          </div>
+          <Button variant="ghost" size="icon" class="text-muted-foreground lg:hidden" :aria-label="$t('chat.history')" :title="$t('chat.history')" @click="showHistory = true"><History class="size-5" /></Button>
+          <Button variant="ghost" size="icon" class="text-muted-foreground" :disabled="!settings" :aria-label="$t('chat.settings')" :title="$t('chat.settings')" @click="showSettings = true"><SlidersHorizontal class="size-5" /></Button>
+        </header>
 
-      <div class="pt-4">
-        <p v-if="error || isDisabled" role="alert" class="px-1 pb-2 text-sm text-destructive">{{ error || $t('chat.disabled') }}</p>
-        <div class="flex items-end gap-2 rounded-2xl border border-input bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
-          <textarea
-            v-model="input"
-            :placeholder="$t('chat.placeholder')"
-            :aria-label="$t('chat.placeholder')"
-            :maxlength="MAX_LENGTH"
-            :disabled="isDisabled"
-            class="max-h-32 min-h-10 w-full resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
-            rows="1"
-            @keydown="handleKeyDown"
-          />
-          <Button class="size-9 shrink-0 rounded-full p-0" size="icon" :disabled="!input.trim() || thinking || isDisabled" :aria-label="$t('chat.send')" @click="send(input)">
-            <ArrowUp class="size-4" />
-          </Button>
+        <div ref="scrollContainer" class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" aria-live="polite">
+          <div v-if="messages.length === 0 && !thinking" class="mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-6">
+            <div class="text-center">
+              <h2 class="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{{ $t('chat.emptyTitle') }}</h2>
+              <p class="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">{{ $t('chat.welcome') }}</p>
+            </div>
+            <div v-if="!isDisabled" class="grid gap-2 sm:grid-cols-2">
+              <button
+                v-for="s in STARTERS" :key="s" type="button"
+                class="min-h-12 rounded-xl border border-border px-4 py-3 text-left text-sm text-foreground transition-colors hover:border-primary/60 hover:bg-muted/50"
+                @click="send($t(`chat.starters.${s}`))"
+              >
+                {{ $t(`chat.starters.${s}`) }}
+              </button>
+            </div>
+          </div>
+
+          <div v-else class="mx-auto flex max-w-3xl flex-col gap-5">
+            <div v-for="m in messages" :key="m.id" :class="['flex items-start gap-3', m.role === 'user' ? 'flex-row-reverse' : '']">
+              <Avatar class="size-8 max-sm:hidden">
+                <template v-if="m.role === 'user'">
+                  <AvatarImage v-if="user?.avatar" :src="user.avatar" :alt="user.name || ''" />
+                  <AvatarFallback class="text-xs font-medium">{{ getInitials(user?.name) }}</AvatarFallback>
+                </template>
+                <AvatarFallback v-else class="bg-accent text-accent-foreground"><Sparkles class="size-4" /></AvatarFallback>
+              </Avatar>
+              <!-- Siempre como texto (nunca v-html): la respuesta del modelo no puede inyectar HTML. -->
+              <div :class="['max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line sm:max-w-[80%]', m.role === 'user' ? 'rounded-tr-sm bg-primary text-primary-foreground' : 'rounded-tl-sm bg-muted text-foreground']">{{ m.content }}</div>
+            </div>
+            <div v-if="thinking" class="flex items-center gap-3 text-sm text-muted-foreground" role="status">
+              <span class="flex gap-1 rounded-2xl bg-muted px-4 py-3.5" aria-hidden="true">
+                <span v-for="d in [0, 150, 300]" :key="d" class="size-1.5 animate-bounce rounded-full bg-muted-foreground" :style="{ animationDelay: `${d}ms` }" />
+              </span>
+              {{ $t('chat.thinking') }}
+            </div>
+          </div>
         </div>
-        <p class="px-1 pt-2 text-center text-xs text-muted-foreground">{{ $t('chat.disclaimer') }}</p>
-      </div>
-    </div>
 
+        <footer class="border-t border-border p-3 sm:px-5 sm:py-4">
+          <div class="mx-auto max-w-3xl">
+            <p v-if="error || isDisabled" role="alert" class="pb-2 text-sm text-destructive">{{ error || $t('chat.disabled') }}</p>
+            <div class="flex items-end gap-2 rounded-2xl border border-input bg-background p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+              <textarea
+                v-model="input" rows="1" :placeholder="$t('chat.placeholder')" :aria-label="$t('chat.placeholder')" :maxlength="MAX_LENGTH" :disabled="isDisabled"
+                class="field-sizing-content max-h-32 min-h-10 w-full resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+                @keydown="handleKeyDown"
+              />
+              <Button size="icon" :disabled="!input.trim() || thinking || isDisabled" :aria-label="$t('chat.send')" @click="send(input)"><ArrowUp class="size-5" /></Button>
+            </div>
+            <p class="pt-2 text-center text-xs text-muted-foreground">{{ $t('chat.disclaimer') }}</p>
+          </div>
+        </footer>
+      </section>
+    </div>
     <AssistantSettingsDialog v-if="settings" v-model:open="showSettings" :settings="settings" @saved="settings = $event" />
   </DashboardLayout>
 </template>

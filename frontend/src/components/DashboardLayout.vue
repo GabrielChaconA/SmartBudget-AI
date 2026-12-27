@@ -1,165 +1,127 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
-import {
-  LayoutDashboard,
-  ChartColumnIncreasing,
-  User,
-  Bell,
-  Settings,
-  Search,
-  Sparkles,
-  CreditCard,
-  TrendingUp,
-  LogOut,
-  Camera,
-  Menu,
-  HelpCircle,
-  Sun,
-  Moon
-} from '@lucide/vue'
-import { useDark, useToggle } from '@vueuse/core'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useStorage } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-
-import { cn } from "@/lib/utils"
-import Logo from "@/components/Logo.vue"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { getInitials } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Bell, ChartColumnIncreasing, ChevronDown, CircleHelp, CreditCard, House, LogOut, Moon,
+  PanelLeft, Sparkles, Sun, TrendingUp, User, Wallet,
+} from '@lucide/vue'
+import Logo from '@/components/Logo.vue'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useUser } from '@/composables/useUser'
 import { useAuth } from '@/composables/useAuth'
-import { useRouter, useRoute } from 'vue-router'
+import { useTheme } from '@/composables/useTheme'
+import { useUser } from '@/composables/useUser'
+import { getInitials } from '@/lib/utils'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const { user, notifications, fetchNotifications } = useUser()
 const { logout } = useAuth()
-const { t } = useI18n()
+const { isDark, toggleDark } = useTheme()
 
-const isDark = useDark()
-const toggleDark = useToggle(isDark)
-
-onMounted(() => {
-  fetchNotifications()
-})
-
-const isSidebarOpen = ref(true)
+const isSidebarOpen = useStorage('sidebar_open', true)
 
 const navItems = computed(() => [
-  { href: "/", label: t('nav.home'), short: t('nav.home'), icon: LayoutDashboard },
-  { href: "/analytics", label: t('nav.analytics'), short: t('nav.analytics'), icon: ChartColumnIncreasing },
-  { href: "/investments", label: t('nav.investments'), short: t('nav.investments'), icon: TrendingUp },
-  { href: "/memberships", label: t('nav.memberships'), short: t('nav.memberships'), icon: CreditCard },
-  { href: "/chat", label: t('nav.assistant'), short: t('nav.assistant'), icon: Sparkles },
-  { href: "/profile", label: t('nav.profile'), short: t('nav.profile'), icon: User },
+  { href: '/', label: t('nav.home'), icon: House, mobile: true },
+  { href: '/funds', label: t('nav.funds'), icon: Wallet, mobile: false },
+  { href: '/investments', label: t('nav.investments'), icon: TrendingUp, mobile: true },
+  { href: '/chat', label: t('nav.assistant'), icon: Sparkles, mobile: true },
+  { href: '/memberships', label: t('nav.memberships'), icon: CreditCard, mobile: true },
+  { href: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing, mobile: true },
+])
+const mobileItems = computed(() => navItems.value.filter((i) => i.mobile))
+const footerItems = computed(() => [
+  { href: '/profile', label: t('nav.profile'), icon: User },
+  { href: '/support', label: t('nav.support'), icon: CircleHelp },
 ])
 
-const isActive = (href: string) => route.path === href
+const isActive = (href: string) =>
+  route.path === href || (href === '/investments' && route.path === '/market-gainers')
+
+const linkClass = (href: string) => [
+  'flex h-11 items-center rounded-xl text-sm font-medium transition-colors',
+  isSidebarOpen.value ? 'gap-3 px-3' : 'w-11 justify-center',
+  isActive(href)
+    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+]
+
+onMounted(fetchNotifications)
 </script>
 
 <template>
-  <div class="min-h-screen bg-background">
-    <!-- Desktop sidebar -->
-    <aside :class="cn(
-      'fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-border bg-sidebar py-6 lg:flex transition-all duration-300',
-      isSidebarOpen ? 'w-64 px-4' : 'w-16 px-2 items-center'
-    )">
-      <div :class="cn('flex items-center gap-2', isSidebarOpen ? 'px-2' : 'justify-center')">
-        <Button variant="ghost" size="icon" @click="isSidebarOpen = !isSidebarOpen" class="hidden lg:flex shrink-0" aria-label="Toggle Sidebar">
-          <Menu class="size-5" />
-        </Button>
-        <Logo :showWordmark="isSidebarOpen" />
-      </div>
-      <nav class="flex flex-col gap-1 mt-8">
+  <div class="min-h-dvh bg-background">
+    <aside
+      :class="[
+        'fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-sidebar-border bg-sidebar pb-4 transition-[width] duration-200 lg:flex',
+        isSidebarOpen ? 'w-64 px-3' : 'w-[4.75rem] items-center px-0',
+      ]"
+    >
+      <RouterLink to="/" :class="['flex h-16 shrink-0 items-center', isSidebarOpen ? 'px-2' : '']" aria-label="SmartBudget AI">
+        <Logo :show-wordmark="isSidebarOpen" />
+      </RouterLink>
+      <nav class="mt-4 flex flex-1 flex-col gap-1" :aria-label="$t('nav.main')">
         <RouterLink
-          v-for="item in navItems"
-          :key="item.href"
-          :to="item.href"
-          :title="!isSidebarOpen ? item.label : undefined"
-          :class="cn(
-            'flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors',
-            isSidebarOpen ? 'gap-3 px-3' : 'justify-center w-10 h-10',
-            isActive(item.href)
-              ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          )"
+          v-for="item in navItems" :key="item.href" :to="item.href" :class="linkClass(item.href)"
+          :title="isSidebarOpen ? undefined : item.label" :aria-label="item.label"
+          :aria-current="isActive(item.href) ? 'page' : undefined"
         >
           <component :is="item.icon" class="size-5 shrink-0" aria-hidden="true" />
           <span v-if="isSidebarOpen">{{ item.label }}</span>
         </RouterLink>
+        <div class="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-3">
+          <RouterLink
+            v-for="item in footerItems" :key="item.href" :to="item.href" :class="linkClass(item.href)"
+            :title="isSidebarOpen ? undefined : item.label" :aria-label="item.label"
+          >
+            <component :is="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+            <span v-if="isSidebarOpen">{{ item.label }}</span>
+          </RouterLink>
+        </div>
       </nav>
-
-      <div class="mt-auto flex flex-col gap-1 pb-4">
-        <RouterLink
-          to="/support"
-          :title="!isSidebarOpen ? 'Dudas' : undefined"
-          :class="cn(
-            'flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors',
-            isSidebarOpen ? 'gap-3 px-3' : 'justify-center w-10 h-10',
-            isActive('/support')
-              ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          )"
-        >
-          <HelpCircle class="size-5 shrink-0" aria-hidden="true" />
-          <span v-if="isSidebarOpen">{{ $t('nav.support') }}</span>
-        </RouterLink>
-      </div>
     </aside>
 
-    <div :class="cn('transition-all duration-300', isSidebarOpen ? 'lg:pl-64' : 'lg:pl-16')">
-      <!-- Header -->
-      <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
-        <div class="flex items-center gap-3">
-          <div class="lg:hidden">
-            <Logo />
-          </div>
-        </div>
-        <div class="relative hidden flex-1 items-center md:flex lg:ml-0">
-          <!-- Search removed as requested -->
-        </div>
-        <div class="ml-auto flex items-center gap-1.5">
+    <div :class="['transition-[padding] duration-200', isSidebarOpen ? 'lg:pl-64' : 'lg:pl-[4.75rem]']">
+      <header class="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <RouterLink to="/" class="lg:hidden" aria-label="SmartBudget AI"><Logo /></RouterLink>
+        <Button
+          variant="ghost" size="icon" class="-ml-2 hidden text-muted-foreground lg:inline-flex"
+          :aria-label="$t('header.toggleMenu')" :title="$t('header.toggleMenu')" :aria-expanded="isSidebarOpen"
+          @click="isSidebarOpen = !isSidebarOpen"
+        >
+          <PanelLeft class="size-5" />
+        </Button>
+
+        <div class="ml-auto flex items-center gap-1">
           <Button
-            variant="ghost"
-            size="icon"
-            class="relative rounded-xl text-muted-foreground hover:text-foreground"
-            @click="toggleDark()"
-            aria-label="Toggle dark mode"
+            variant="ghost" size="icon" class="hidden text-muted-foreground sm:inline-flex"
+            :aria-label="$t('profile.appearanceDesc')" :title="$t('profile.appearanceDesc')" @click="toggleDark()"
           >
-            <Moon v-if="!isDark" class="size-5" />
-            <Sun v-else class="size-5" />
+            <Sun v-if="isDark" class="size-5" /><Moon v-else class="size-5" />
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="relative rounded-xl"
-                aria-label="Notifications"
-              >
+              <Button variant="ghost" size="icon" class="relative text-muted-foreground" :aria-label="$t('header.notifications')">
                 <Bell class="size-5" />
-                <span v-if="notifications.length > 0" class="absolute right-2 top-2 size-2 rounded-full bg-primary ring-2 ring-background" />
+                <span v-if="notifications.length > 0" class="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-background" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-80">
-              <DropdownMenuLabel>{{ $t('header.notifications') }}</DropdownMenuLabel>
+            <DropdownMenuContent align="end" class="w-[min(22rem,calc(100vw-2rem))]">
+              <DropdownMenuLabel class="px-3 py-2 text-sm font-semibold text-foreground">{{ $t('header.notifications') }}</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <div v-if="notifications.length === 0" class="p-4 text-center text-sm text-muted-foreground">
-                {{ $t('header.noNotifications') }}
-              </div>
-              <div v-else class="max-h-[300px] overflow-y-auto">
-                <DropdownMenuItem v-for="notif in notifications" :key="notif.id" class="flex flex-col items-start p-3">
-                  <div class="font-medium text-sm">{{ notif.title }}</div>
-                  <div class="text-xs text-muted-foreground mt-1">{{ notif.message }}</div>
-                  <div class="text-[10px] text-muted-foreground mt-2">{{ new Date(notif.created_at).toLocaleString() }}</div>
+              <p v-if="notifications.length === 0" class="px-4 py-8 text-center text-sm text-muted-foreground">{{ $t('header.noNotifications') }}</p>
+              <div v-else class="max-h-80 overflow-y-auto">
+                <DropdownMenuItem v-for="n in notifications" :key="n.id" class="flex flex-col items-start gap-1 px-3 py-2.5">
+                  <span class="text-sm font-medium text-foreground">{{ n.title }}</span>
+                  <span class="text-sm text-muted-foreground">{{ n.message }}</span>
+                  <span class="text-xs text-muted-foreground">{{ new Date(n.created_at).toLocaleString() }}</span>
                 </DropdownMenuItem>
               </div>
             </DropdownMenuContent>
@@ -167,58 +129,46 @@ const isActive = (href: string) => route.path === href
 
           <DropdownMenu v-if="user">
             <DropdownMenuTrigger as-child>
-              <button class="ml-1 flex items-center gap-2 rounded-xl p-1 hover:bg-muted outline-none">
+              <button type="button" class="ml-1 flex items-center gap-2 rounded-full p-1 transition-colors hover:bg-muted sm:pr-3" :aria-label="$t('header.myAccount')">
                 <Avatar class="size-9">
-                  <AvatarImage :src="user?.avatar || ''" :alt="user?.name || 'User'" />
-                  <AvatarFallback>{{ getInitials(user?.name) }}</AvatarFallback>
+                  <AvatarImage :src="user.avatar || ''" :alt="user.name || ''" />
+                  <AvatarFallback class="bg-accent text-xs font-semibold text-accent-foreground">{{ getInitials(user.name) }}</AvatarFallback>
                 </Avatar>
-                <div class="hidden pr-2 text-left sm:block">
-                  <p class="text-sm font-medium leading-none text-foreground">
-                    {{ user.name || 'Anonymous' }}
-                  </p>
-                </div>
+                <span class="hidden max-w-40 truncate text-sm font-medium text-foreground sm:block">{{ user.name }}</span>
+                <ChevronDown class="hidden size-4 text-muted-foreground sm:block" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-56">
-              <DropdownMenuLabel>{{ $t('header.myAccount') }}</DropdownMenuLabel>
+            <DropdownMenuContent align="end" class="w-60">
+              <DropdownMenuLabel class="px-3 py-2">
+                <span class="block truncate text-sm font-semibold text-foreground">{{ user.name }}</span>
+                <span class="block truncate text-xs font-normal text-muted-foreground">{{ user.email }}</span>
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem @click="router.push('/profile')" class="cursor-pointer">
-                <User class="mr-2 size-4" />
-                <span>{{ $t('nav.profile') }}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem class="cursor-pointer">
-                <Settings class="mr-2 size-4" />
-                <span>{{ $t('header.settings') }}</span>
-              </DropdownMenuItem>
+              <DropdownMenuItem class="gap-3 px-3 py-2.5" @click="router.push('/profile')"><User class="size-4" />{{ $t('header.profileSettings') }}</DropdownMenuItem>
+              <DropdownMenuItem class="gap-3 px-3 py-2.5" @click="router.push('/support')"><CircleHelp class="size-4" />{{ $t('nav.support') }}</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem @click="logout" class="cursor-pointer text-destructive focus:text-destructive">
-                <LogOut class="mr-2 size-4" />
-                <span>{{ $t('header.logOut') }}</span>
-              </DropdownMenuItem>
+              <DropdownMenuItem class="gap-3 px-3 py-2.5 text-destructive focus:text-destructive" @click="logout"><LogOut class="size-4" />{{ $t('header.logOut') }}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
 
-      <!-- Main content -->
-      <main class="px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10">
+      <main class="mx-auto w-full max-w-6xl px-4 pt-6 pb-28 sm:px-6 sm:pt-8 lg:px-8 lg:pb-12">
         <slot />
       </main>
     </div>
 
-    <!-- Mobile bottom navigation -->
-    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card lg:hidden">
+    <nav
+      class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+      :aria-label="$t('nav.main')"
+    >
       <RouterLink
-        v-for="item in navItems"
-        :key="item.href"
-        :to="item.href"
-        :class="cn(
-          'flex flex-1 flex-col items-center gap-1 py-3 text-xs font-medium transition-colors',
-          isActive(item.href) ? 'text-primary' : 'text-muted-foreground'
-        )"
+        v-for="item in mobileItems" :key="item.href" :to="item.href"
+        :aria-current="isActive(item.href) ? 'page' : undefined"
+        :class="['flex h-16 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-[0.6875rem] font-medium', isActive(item.href) ? 'text-primary' : 'text-muted-foreground']"
       >
         <component :is="item.icon" class="size-5" aria-hidden="true" />
-        {{ item.short }}
+        <span class="w-full truncate text-center">{{ item.label }}</span>
       </RouterLink>
     </nav>
   </div>

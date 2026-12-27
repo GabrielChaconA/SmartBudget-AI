@@ -3,17 +3,17 @@ import { finnhubService } from '@/services/finnhub'
 import { coingeckoService } from '@/services/coingecko'
 import { binanceService } from '@/services/binance'
 import { exchangeRateService } from '@/services/exchangeRate'
-import { oddsApiService } from '@/services/oddsApi'
 import type { InvestmentCategory, InvestmentHolding } from '@/lib/data'
 import { useUser } from '@/composables/useUser'
+import { dayChangeOf } from '@/lib/history'
 
 // Module-level singleton state shared across all components
 const allCategories: InvestmentCategory[] = [
-  { id: 'all', label: 'All Investments', icon: 'all', value: 0, returnPercent: 0, dayPercent: 0 },
-  { id: 'etfs', label: 'ETFs', icon: 'etfs', value: 0, returnPercent: 0, dayPercent: 0 },
-  { id: 'stocks', label: 'Empresas', icon: 'stocks', value: 0, returnPercent: 0, dayPercent: 0 },
-  { id: 'crypto', label: 'Criptos', icon: 'crypto', value: 0, returnPercent: 0, dayPercent: 0 },
-  { id: 'bets', label: 'Apuestas', icon: 'bets', value: 0, returnPercent: 0, dayPercent: 0 },
+  { id: 'all', label: 'All Investments', icon: 'all', value: 0, investedValue: 0, returnPercent: 0, dayPercent: 0 },
+  { id: 'etfs', label: 'ETFs', icon: 'etfs', value: 0, investedValue: 0, returnPercent: 0, dayPercent: 0 },
+  { id: 'stocks', label: 'Empresas', icon: 'stocks', value: 0, investedValue: 0, returnPercent: 0, dayPercent: 0 },
+  { id: 'crypto', label: 'Criptos', icon: 'crypto', value: 0, investedValue: 0, returnPercent: 0, dayPercent: 0 },
+  { id: 'bets', label: 'Apuestas', icon: 'bets', value: 0, investedValue: 0, returnPercent: 0, dayPercent: 0 },
 ]
 
 const activeCategories = ref<InvestmentCategory[]>(JSON.parse(JSON.stringify(allCategories)))
@@ -67,17 +67,16 @@ const fetchData = async (user: any) => {
           const q = await finnhubService.getQuote(h.symbol)
           return { h, q }
         } catch {
-          return { h, q: { c: h.average_price || 0, dp: 0, d: 0, h: 0, l: 0, o: 0, pc: 0 } }
+          return { h, q: { c: undefined, dp: 0 } } // sin precio: se valora al costo
         }
       }
 
-      const [etfRes, stockRes, cryptoRes, oddsRes, usdRes] = await Promise.allSettled([
+      const [etfRes, stockRes, cryptoRes, usdRes] = await Promise.allSettled([
         Promise.all(etfs.map(fetchQuoteSafe)),
         Promise.all(stocks.map(fetchQuoteSafe)),
         cryptoIds.length > 0
           ? binanceService.getMarkets(cryptoIds).catch(() => coingeckoService.getMarkets(cryptoIds).catch(() => []))
           : Promise.resolve([]),
-        oddsApiService.getUpcomingOdds(),
         exchangeRateService.getUsdMxnRate()
       ])
 
@@ -87,40 +86,30 @@ const fetchData = async (user: any) => {
 
       const newHoldings: Record<string, InvestmentHolding[]> = { etfs: [], stocks: [], crypto: [], bets: [] }
 
-      const processHolding = (h: any, dp: number, currentPriceUsd?: number) => {
-        let currentPriceNative = h.average_price || 1
-        if (currentPriceUsd !== undefined) {
-          currentPriceNative = currentPriceUsd * (h.currency === 'MXN' ? exchangeRate.value : 1)
-        } else {
-          currentPriceNative = (h.average_price || 1) * (1 + (dp / 100))
-        }
+      const userCurrency = user.currency || 'MXN'
+      const toUserCurrency = (amount: number, from: string) => {
+        if (from === userCurrency) return amount
+        return from === 'USD' ? amount * exchangeRate.value : amount / exchangeRate.value
+      }
 
-        const originalValueNative = h.quantity * (h.average_price || 1)
-        const currentValueNative = h.quantity * currentPriceNative
-
-        const historicalReturn = (h.average_price && h.average_price > 0)
-          ? ((currentPriceNative - h.average_price) / h.average_price) * 100
-          : 0
-
-        let currentValueBase = currentValueNative
-        const userCurrency = user.currency || 'MXN'
-        if (h.currency === 'USD' && userCurrency === 'MXN') {
-          currentValueBase *= exchangeRate.value
-        } else if (h.currency === 'MXN' && userCurrency === 'USD') {
-          currentValueBase /= exchangeRate.value
-        }
+      // Valor y rendimiento se calculan en la moneda de la inversión y se convierten al final:
+      // comparar pesos con dólares da rendimientos falsos.
+      const processHolding = (h: any, dayPercent: number, priceUsd?: number): InvestmentHolding => {
+        const currency = h.currency || 'MXN'
+        const quantity = Number(h.quantity) || 0
+        const averagePrice = Number(h.average_price) || 0
+        const price = priceUsd ? (currency === 'MXN' ? priceUsd * exchangeRate.value : priceUsd) : averagePrice
 
         return {
           id: h.id,
           name: h.symbol,
           ticker: h.symbol,
-          value: currentValueBase,
-          originalValue: currentValueNative,
-          originalCurrency: h.currency || 'MXN',
+          type: h.type,
+          value: toUserCurrency(quantity * price, currency),
+          investedValue: toUserCurrency(quantity * averagePrice, currency),
           created_at: h.created_at,
-          returnPercent: historicalReturn,
-          dayPercent: dp,
-          totalInvestedNative: originalValueNative
+          returnPercent: averagePrice > 0 ? ((price - averagePrice) / averagePrice) * 100 : 0,
+          dayPercent: Number(dayPercent) || 0,
         }
       }
 
@@ -137,49 +126,15 @@ const fetchData = async (user: any) => {
           const sym = h.symbol.toLowerCase()
           const coinId = cryptoMap[sym] || sym
           const market = cryptoRes.value.find((m: any) => m.id === coinId || m.symbol?.toLowerCase() === sym)
-          if (market) {
-            const priceUsd = market.current_price
-            const userCurrency = user.currency || 'MXN'
-            const currentValueUsd = h.quantity * priceUsd
-            const currentValueInUserCurrency = userCurrency === 'MXN'
-              ? currentValueUsd * (exchangeRate.value || 20)
-              : currentValueUsd
-              const historicalReturn = (h.average_price && h.average_price > 0)
-                ? ((priceUsd - h.average_price) / h.average_price) * 100
-                : 0;
-
-            const originalValueNative = h.quantity * (h.average_price || priceUsd);
-            const currentValueNative = h.quantity * priceUsd;
-
-            return {
-              id: h.id,
-              name: h.symbol,
-              ticker: h.symbol,
-              value: currentValueInUserCurrency,
-              originalValue: currentValueUsd, // We keep the USD original value for reference
-              originalCurrency: 'USD',
-              created_at: h.created_at,
-              returnPercent: historicalReturn,
-              dayPercent: market.price_change_percentage_24h || 0,
-              totalInvestedNative: originalValueNative // Important for calculating the actual return amount correctly
-            }
-          }
+          if (market) return processHolding(h, market.price_change_percentage_24h, market.current_price)
           return processHolding(h, 0)
         })
       } else {
         newHoldings.crypto = cryptos.map((c: any) => processHolding(c, 0))
       }
 
-      if (oddsRes.status === 'fulfilled' && oddsRes.value.length > 0) {
-        newHoldings.bets = bets.map((b: any, index: number) => {
-          const event = oddsRes.value[index % oddsRes.value.length]
-          const homeOdds = event?.bookmakers?.[0]?.markets?.[0]?.outcomes?.[0]?.price || 1.0
-          const dp = homeOdds > 1.5 ? (homeOdds * 10) : -5
-          return processHolding(b, dp)
-        })
-      } else {
-        newHoldings.bets = bets.map((c: any) => processHolding(c, 0))
-      }
+      // Las apuestas no tienen precio de mercado: se muestran por lo que se invirtió.
+      newHoldings.bets = bets.map((b: any) => processHolding(b, 0))
 
       activeHoldings.value = newHoldings
 
@@ -189,18 +144,15 @@ const fetchData = async (user: any) => {
           : newHoldings[cat.id] || []
 
         const totalValue = catHoldings.reduce((sum, h) => sum + h.value, 0)
-        const totalInvested = catHoldings.reduce((sum, h) => sum + h.originalValue, 0)
-        
-        let avgReturn = 0;
-        if (totalInvested > 0) {
-          avgReturn = ((totalValue - totalInvested) / totalInvested) * 100;
-        }
+        const invested = catHoldings.reduce((sum, h) => sum + h.investedValue, 0)
+        const dayChange = catHoldings.reduce((sum, h) => sum + dayChangeOf(h), 0)
 
         return {
           ...cat,
           value: totalValue,
-          returnPercent: avgReturn,
-          dayPercent: avgReturn
+          investedValue: invested,
+          returnPercent: invested > 0 ? ((totalValue - invested) / invested) * 100 : 0,
+          dayPercent: totalValue - dayChange > 0 ? (dayChange / (totalValue - dayChange)) * 100 : 0
         }
       })
     } catch (e) {
@@ -221,7 +173,7 @@ let isWatcherSetup = false
 export function useInvestments() {
   if (!isWatcherSetup) {
     const { user } = useUser()
-    watch(() => user.value?.investments, (newInvestments) => {
+    watch(() => user.value?.investments, () => {
       if (user.value) {
         fetchData(user.value)
       }

@@ -45,20 +45,20 @@ async function save() {
         <DialogTitle>{{ $t('chat.settings') }}</DialogTitle>
         <DialogDescription>{{ $t('chat.form.enabledHint') }}</DialogDescription>
       </DialogHeader>
-      <form class="grid gap-4 py-2" @submit.prevent="save">
-        <label class="flex items-start gap-3 text-sm">
+      <form class="grid gap-5" @submit.prevent="save">
+        <label class="flex items-start gap-3 rounded-xl border border-border p-4 text-sm">
           <input v-model="form.ai_enabled" type="checkbox" class="mt-0.5 size-4 accent-primary" />
           <span>{{ $t('chat.form.enabled') }}</span>
         </label>
-        <label class="grid gap-1.5 text-sm">
+        <label class="grid gap-2 text-sm font-medium">
           {{ $t('chat.form.income') }}
           <Input v-model="form.monthly_income" type="number" min="0" step="0.01" inputmode="decimal" />
         </label>
-        <label class="grid gap-1.5 text-sm">
+        <label class="grid gap-2 text-sm font-medium">
           {{ $t('chat.form.payday') }}
           <Input v-model="form.payday" type="number" min="1" max="31" step="1" required />
         </label>
-        <label class="grid gap-1.5 text-sm">
+        <label class="grid gap-2 text-sm font-medium">
           {{ $t('chat.form.debt') }}
           <Input v-model="form.declared_debt" type="number" min="0" step="0.01" inputmode="decimal" />
         </label>

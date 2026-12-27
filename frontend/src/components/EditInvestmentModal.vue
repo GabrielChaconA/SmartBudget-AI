@@ -12,8 +12,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/composables/useUser'
+import { useI18n } from 'vue-i18n'
+import ErrorNote from '@/components/common/ErrorNote.vue'
+import NativeSelect from '@/components/common/NativeSelect.vue'
 import { exchangeRateService } from '@/services/exchangeRate'
-import { Trash2, TrendingUp, TrendingDown, Settings2 } from '@lucide/vue'
+import { Minus, Pencil, Plus, Trash2 } from '@lucide/vue'
+import SegmentedControl from '@/components/common/SegmentedControl.vue'
+import { formatCurrency } from '@/lib/data'
 
 const props = defineProps<{
   open: boolean
@@ -26,7 +31,18 @@ const emit = defineEmits<{
 
 const { updateInvestment, deleteInvestment, user } = useUser()
 
-const mode = ref<'buy'|'sell'|'edit'>('buy')
+const { t } = useI18n()
+const errorMessage = ref('')
+const types = computed(() => ['etfs', 'stocks', 'crypto', 'bets'].map((value) => ({ value, label: t(`investments.types.${value}`) })))
+const currencies = [{ value: 'MXN', label: 'MXN' }, { value: 'USD', label: 'USD' }]
+
+const mode = ref('buy')
+const modes = computed(() => [
+  { value: 'buy', label: t('investments.buy'), icon: Plus },
+  { value: 'sell', label: t('investments.sell'), icon: Minus },
+  { value: 'edit', label: t('common.edit'), icon: Pencil },
+])
+watch(mode, () => { errorMessage.value = '' })
 
 const symbol = ref('')
 const quantity = ref<number | ''>('')
@@ -50,6 +66,7 @@ onMounted(async () => {
 
 watch(() => props.open, (isOpen) => {
   if (isOpen && props.investment) {
+    errorMessage.value = ''
     symbol.value = props.investment.name || props.investment.symbol
     quantity.value = Number(props.investment.quantity) || 0
     averagePrice.value = Number(props.investment.average_price) || 0
@@ -80,7 +97,7 @@ const calculateBaseValue = (qty: number, price: number, cur: string) => {
 const checkMinimum = (val: number) => {
   const valueInMxn = (user.value?.currency === 'MXN') ? val : (val * exchangeRate.value);
   if (valueInMxn < 20) {
-    alert("El monto mínimo de operación es de $20 MXN (o equivalente en USD).")
+    errorMessage.value = t('investments.minimum')
     return false
   }
   return true
@@ -110,21 +127,19 @@ const handleBuy = async () => {
   const success = await updateInvestment(props.investment.id, payload)
   isSubmitting.value = false
   if (success) emit('update:open', false)
+  else errorMessage.value = t('common.error')
 }
 
 const handleSell = async () => {
   if (!tradeQuantity.value || !tradePrice.value) return
   
   const qtyToSell = Number(tradeQuantity.value)
-  const price = Number(tradePrice.value)
   
   const currentQty = originalQuantity.value
   if (qtyToSell > currentQty) {
-    alert("No puedes vender más acciones de las que tienes.")
+    errorMessage.value = t('investments.oversell')
     return
   }
-  
-  const diff_amount = calculateBaseValue(qtyToSell, price, originalCurrency.value)
   
   isSubmitting.value = true
   const newQty = currentQty - qtyToSell
@@ -133,6 +148,7 @@ const handleSell = async () => {
     const success = await deleteInvestment(props.investment.id)
     isSubmitting.value = false
     if (success) emit('update:open', false)
+    else errorMessage.value = t('common.error')
     return
   }
 
@@ -143,6 +159,7 @@ const handleSell = async () => {
   const success = await updateInvestment(props.investment.id, payload)
   isSubmitting.value = false
   if (success) emit('update:open', false)
+  else errorMessage.value = t('common.error')
 }
 
 const handleEdit = async () => {
@@ -153,9 +170,6 @@ const handleEdit = async () => {
 
   isSubmitting.value = true
   
-  const oldBaseValue = calculateBaseValue(originalQuantity.value, originalAveragePrice.value, originalCurrency.value)
-  const diff_amount = currentBaseValue - oldBaseValue
-
   const payload = {
     symbol: symbol.value.toUpperCase(),
     quantity: quantity.value,
@@ -167,6 +181,7 @@ const handleEdit = async () => {
   const success = await updateInvestment(props.investment.id, payload)
   isSubmitting.value = false
   if (success) emit('update:open', false)
+  else errorMessage.value = t('common.error')
 }
 
 const submit = () => {
@@ -176,12 +191,13 @@ const submit = () => {
 }
 
 const handleDelete = async () => {
-  if (!confirm('¿Estás seguro de eliminar esta inversión?')) return;
+  if (!confirm(t('investments.deleteConfirm'))) return;
   
   isSubmitting.value = true
   const success = await deleteInvestment(props.investment.id)
   isSubmitting.value = false
   if (success) emit('update:open', false)
+  else errorMessage.value = t('common.error')
 }
 
 const isSubmitDisabled = computed(() => {
@@ -195,107 +211,37 @@ const isSubmitDisabled = computed(() => {
 
 <template>
   <Dialog :open="open" @update:open="$emit('update:open', $event)">
-    <DialogContent class="sm:max-w-[425px]">
+    <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Gestionar Inversión</DialogTitle>
-        <DialogDescription>
-          Opera tus posiciones de {{ symbol }}.
-        </DialogDescription>
+        <DialogTitle>{{ $t('investments.manageOf', { name: symbol }) }}</DialogTitle>
+        <DialogDescription>{{ $t('investments.position', { quantity: originalQuantity, price: formatCurrency(originalAveragePrice, originalCurrency), currency: originalCurrency }) }}</DialogDescription>
       </DialogHeader>
-      
-      <div class="flex items-center gap-1 p-1 bg-muted rounded-lg w-full mb-2">
-        <button @click="mode = 'buy'" :class="mode === 'buy' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'" class="flex items-center justify-center gap-1.5 flex-1 py-1.5 text-xs font-medium rounded-md transition-all">
-          <TrendingUp class="size-3.5" /> Buy
-        </button>
-        <button @click="mode = 'sell'" :class="mode === 'sell' ? 'bg-background shadow text-foreground' : 'text-muted-foreground'" class="flex items-center justify-center gap-1.5 flex-1 py-1.5 text-xs font-medium rounded-md transition-all">
-          <TrendingDown class="size-3.5" /> Sell
-        </button>
-        <button @click="mode = 'edit'" :class="mode === 'edit' ? 'bg-red-500 text-white shadow' : 'text-muted-foreground'" class="flex items-center justify-center gap-1.5 flex-1 py-1.5 text-xs font-medium rounded-md transition-all">
-          <Settings2 class="size-3.5" /> Edit
-        </button>
+      <div class="grid gap-5">
+        <ErrorNote v-if="errorMessage">{{ errorMessage }}</ErrorNote>
+        <SegmentedControl v-model="mode" block :options="modes" :label="$t('common.manage')" />
+        <template v-if="mode !== 'edit'">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="grid gap-2"><Label for="trade-quantity">{{ $t('investments.quantity') }}</Label><Input id="trade-quantity" v-model="tradeQuantity" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
+            <div class="grid gap-2"><Label for="trade-price">{{ $t('common.price') }} ({{ originalCurrency }})</Label><Input id="trade-price" v-model="tradePrice" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
+          </div>
+          <p class="text-sm text-muted-foreground">{{ $t('investments.recordOnly') }}</p>
+        </template>
+        <template v-else>
+          <div class="grid grid-cols-2 gap-3">
+          <div class="grid gap-2"><Label for="inv-type">{{ $t('investments.type') }}</Label><NativeSelect id="inv-type" v-model="type" :options="types" /></div>
+          <div class="grid gap-2"><Label for="inv-currency">{{ $t('common.currency') }}</Label><NativeSelect id="inv-currency" v-model="currency" :options="currencies" /></div>
+        </div>
+        <div class="grid gap-2"><Label for="inv-symbol">{{ $t('investments.symbol') }}</Label><Input id="inv-symbol" v-model="symbol" placeholder="VOO, AAPL, BTC…" autocomplete="off" class="uppercase placeholder:normal-case" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="grid gap-2"><Label for="inv-quantity">{{ $t('investments.quantity') }}</Label><Input id="inv-quantity" v-model="quantity" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
+          <div class="grid gap-2"><Label for="inv-price">{{ $t('investments.avgPrice') }}</Label><Input id="inv-price" v-model="averagePrice" type="number" inputmode="decimal" placeholder="0.00" step="any" /></div>
+        </div>
+        </template>
       </div>
-      
-      <!-- BUY/SELL FORM -->
-      <div v-if="mode === 'buy' || mode === 'sell'" class="grid gap-4 py-2">
-        <div class="p-3 bg-muted/50 rounded-lg border border-border">
-          <p class="text-sm font-medium">Posición Actual</p>
-          <div class="flex justify-between mt-1 text-xs text-muted-foreground">
-            <span>Títulos: <strong class="text-foreground">{{ originalQuantity }}</strong></span>
-            <span>Promedio: <strong class="text-foreground">${{ originalAveragePrice }} {{ originalCurrency }}</strong></span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div class="space-y-2">
-            <Label>Cantidad a {{ mode === 'buy' ? 'Comprar' : 'Vender' }}</Label>
-            <Input type="number" v-model="tradeQuantity" placeholder="0.00" step="any" />
-          </div>
-          <div class="space-y-2">
-            <Label>Precio de Operación</Label>
-            <Input type="number" v-model="tradePrice" placeholder="0.00" step="any" />
-          </div>
-        </div>
-        <p class="text-xs text-muted-foreground">La operación se registrará en la moneda original de esta inversión ({{ originalCurrency }}).</p>
-      </div>
-
-      <!-- EDIT FORM -->
-      <div v-else class="grid gap-4 py-2">
-        <div class="space-y-2">
-          <Label>Type</Label>
-          <select v-model="type" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-            <option value="etfs">ETF</option>
-            <option value="stocks">Company (Stock)</option>
-            <option value="crypto">Cryptocurrency</option>
-            <option value="bets">Bet</option>
-          </select>
-        </div>
-
-        <div class="space-y-2">
-          <Label>Symbol / Ticker</Label>
-          <Input v-model="symbol" placeholder="e.g., VOO, AAPL, BTC..." autocomplete="off" class="uppercase" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div class="space-y-2">
-            <Label>Number of Shares</Label>
-            <Input type="number" v-model="quantity" placeholder="0.00" step="any" />
-          </div>
-          <div class="space-y-2">
-            <Label>Avg Price per Share</Label>
-            <Input type="number" v-model="averagePrice" placeholder="0.00" step="any" />
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <Label>Currency</Label>
-          <select v-model="currency" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-            <option value="MXN">Pesos (MXN)</option>
-            <option value="USD">Dollars (USD)</option>
-          </select>
-        </div>
-      </div>
-
-      <DialogFooter class="flex sm:justify-between items-center w-full mt-2">
-        <Button v-if="mode === 'edit'" variant="ghost" class="text-red-500 hover:text-red-600 hover:bg-red-50 px-2" @click="handleDelete" :disabled="isSubmitting">
-          <Trash2 class="size-4" />
-        </Button>
-        <div v-else></div>
-        
-        <div class="flex gap-2">
-          <Button variant="outline" @click="$emit('update:open', false)">Cancelar</Button>
-          <Button 
-            @click="submit" 
-            :disabled="isSubmitDisabled"
-            :class="[
-              'rounded-lg h-9 px-4 text-xs font-semibold text-white transition-colors',
-              mode === 'buy' ? 'bg-gradient-to-r from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700' :
-              mode === 'sell' ? 'bg-gradient-to-r from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700' :
-              'bg-gradient-to-r from-red-500 to-red-700 hover:from-red-600 hover:to-red-800'
-            ]"
-          >
-            {{ mode === 'buy' ? 'Registrar Compra' : mode === 'sell' ? 'Registrar Venta' : 'Guardar Cambios' }}
-          </Button>
-        </div>
+      <DialogFooter>
+        <Button v-if="mode === 'edit'" variant="destructive" class="sm:mr-auto" :disabled="isSubmitting" @click="handleDelete"><Trash2 />{{ $t('common.delete') }}</Button>
+        <Button variant="outline" @click="$emit('update:open', false)">{{ $t('common.cancel') }}</Button>
+        <Button :disabled="isSubmitDisabled" @click="submit">{{ $t(`investments.actions.${mode}`) }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

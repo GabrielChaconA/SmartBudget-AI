@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+
 // Mock data for SmartBudget AI. In a real app this would come from an API.
 
 export const user = {
@@ -235,6 +237,7 @@ export interface InvestmentCategory {
   label: string;
   icon: string;
   value: number;
+  investedValue: number;
   returnPercent: number;
   dayPercent: number;
 }
@@ -243,13 +246,13 @@ export interface InvestmentHolding {
   id: string
   name: string
   ticker: string
+  type?: string
   value: number
-  originalValue: number
-  originalCurrency: string
+  /** Costo de compra, en la moneda del usuario. */
+  investedValue: number
   created_at?: string
   returnPercent: number
   dayPercent?: number
-  totalInvestedNative?: number
 };
 
 
@@ -293,7 +296,7 @@ export function formatCurrency(value: number, currency = "MXN") {
     maxDigits = 6
   }
 
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat(i18n.global.locale.value === "en" ? "en-US" : "es-MX", {
     style: "currency",
     currency,
     minimumFractionDigits: minDigits,

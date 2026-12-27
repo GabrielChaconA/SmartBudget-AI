@@ -1,8 +1,6 @@
 import { ref, onMounted, computed } from 'vue';
 import axios from 'axios';
 import { exchangeRateService } from '@/services/exchangeRate';
-import { finnhubService } from '@/services/finnhub';
-import { oddsApiService } from '@/services/oddsApi';
 
 export interface UserProfile {
   id?: number;

@@ -70,13 +70,13 @@ const cropAndSave = async () => {
   <Dialog :open="open" @update:open="handleOpenChange">
     <DialogContent class="sm:max-w-md bg-card border-border">
       <DialogHeader>
-        <DialogTitle class="text-foreground">Adjust Profile Picture</DialogTitle>
+        <DialogTitle>{{ $t('avatar.title') }}</DialogTitle>
         <DialogDescription>
-          Drag and zoom to position your avatar.
+          {{ $t('avatar.description') }}
         </DialogDescription>
       </DialogHeader>
 
-      <div class="my-4 w-full h-[300px] bg-background/50 rounded-lg overflow-hidden flex items-center justify-center border border-border">
+      <div class="h-72 w-full bg-background/50 rounded-lg overflow-hidden flex items-center justify-center border border-border">
         <Cropper
           v-if="imageSrc"
           ref="cropper"
@@ -87,15 +87,15 @@ const cropAndSave = async () => {
           }"
         />
         <div v-else class="text-muted-foreground text-sm">
-          No image selected
+          {{ $t('avatar.empty') }}
         </div>
       </div>
 
-      <DialogFooter class="sm:justify-between flex-row gap-2">
-        <Button variant="outline" @click="handleOpenChange(false)">Cancel</Button>
+      <DialogFooter>
+        <Button variant="outline" @click="handleOpenChange(false)">{{ $t('common.cancel') }}</Button>
         <Button @click="cropAndSave" :disabled="isCropping || !imageSrc">
-          <span v-if="isCropping">Cropping...</span>
-          <span v-else>Save Picture</span>
+          <span v-if="isCropping">{{ $t('common.processing') }}</span>
+          <span v-else>{{ $t('common.save') }}</span>
         </Button>
       </DialogFooter>
     </DialogContent>

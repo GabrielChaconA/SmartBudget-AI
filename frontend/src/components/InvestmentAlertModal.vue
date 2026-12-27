@@ -1,108 +1,61 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import axios from 'axios'
+import ErrorNote from '@/components/common/ErrorNote.vue'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+const PRESETS = [5, 10, 20, -5, -10, -20]
+
+const props = defineProps<{ isOpen: boolean; holding: any }>()
+defineEmits<{ 'update:isOpen': [value: boolean] }>()
+
+const customPercent = ref<number | ''>('')
+const savedPercent = ref<number | null>(null)
+const failed = ref(false)
+const symbolName = computed(() => props.holding?.symbol || props.holding?.ticker || props.holding?.name || '')
+const signed = (p: number) => `${p > 0 ? '+' : ''}${p}%`
+
+watch(() => props.isOpen, () => {
+  customPercent.value = ''
+  savedPercent.value = null
+  failed.value = false
+})
+
+const setAlert = async (percent: number) => {
+  if (!percent || Number.isNaN(percent)) return
+  failed.value = false
+  savedPercent.value = null
+  try {
+    // El backend calcula el precio objetivo a partir del porcentaje.
+    await axios.post('/api/investment-alerts', { symbol: symbolName.value, target_percent: percent })
+    savedPercent.value = percent
+  } catch {
+    failed.value = true
+  }
+}
+</script>
+
 <template>
   <Dialog :open="isOpen" @update:open="$emit('update:isOpen', $event)">
     <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Alertas de Precio: {{ holding?.symbol || holding?.ticker || holding?.name }}</DialogTitle>
-        <DialogDescription>
-          Recibe un correo electrónico cuando el precio cruce la meta indicada.
-        </DialogDescription>
+        <DialogTitle>{{ $t('investments.alertFor', { name: symbolName }) }}</DialogTitle>
+        <DialogDescription>{{ $t('investments.alertDesc') }}</DialogDescription>
       </DialogHeader>
-      
-      <div class="py-4 space-y-6">
-        <div>
-          <h3 class="mb-3 text-sm font-medium text-foreground">Selecciona una meta rápida:</h3>
-          <div class="grid grid-cols-3 gap-2">
-            <Button variant="outline" size="sm" class="text-primary hover:text-primary hover:bg-primary/10" @click="setAlert(5)">
-              +5%
-            </Button>
-            <Button variant="outline" size="sm" class="text-primary hover:text-primary hover:bg-primary/10" @click="setAlert(10)">
-              +10%
-            </Button>
-            <Button variant="outline" size="sm" class="text-primary hover:text-primary hover:bg-primary/10" @click="setAlert(20)">
-              +20%
-            </Button>
-            <Button variant="outline" size="sm" class="text-destructive hover:text-destructive hover:bg-destructive/10" @click="setAlert(-5)">
-              -5%
-            </Button>
-            <Button variant="outline" size="sm" class="text-destructive hover:text-destructive hover:bg-destructive/10" @click="setAlert(-10)">
-              -10%
-            </Button>
-            <Button variant="outline" size="sm" class="text-destructive hover:text-destructive hover:bg-destructive/10" @click="setAlert(-20)">
-              -20%
-            </Button>
-          </div>
+      <div class="grid gap-5">
+        <ErrorNote v-if="failed">{{ $t('common.error') }}</ErrorNote>
+        <p v-if="savedPercent !== null" role="status" class="rounded-xl bg-accent px-3.5 py-2.5 text-sm text-accent-foreground">{{ $t('investments.alertSaved', { name: symbolName, percent: signed(savedPercent) }) }}</p>
+        <div class="grid grid-cols-3 gap-2">
+          <Button v-for="p in PRESETS" :key="p" variant="outline" :class="p > 0 ? 'text-primary' : 'text-destructive'" @click="setAlert(p)">{{ signed(p) }}</Button>
         </div>
-
-        <div>
-          <h3 class="mb-3 text-sm font-medium text-foreground">O ingresa un porcentaje personalizado:</h3>
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1">
-              <Input
-                v-model="customPercent"
-                type="number"
-                placeholder="Ej. 15"
-                class="pl-8"
-              />
-              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">%</span>
-            </div>
-            <Button @click="setAlert(Number(customPercent))" :disabled="!customPercent">
-              Guardar Alerta
-            </Button>
-          </div>
-        </div>
+        <form class="grid gap-2" @submit.prevent="setAlert(Number(customPercent))">
+          <Label for="alert-percent">{{ $t('investments.alertCustom') }}</Label>
+          <div class="flex gap-2"><Input id="alert-percent" v-model="customPercent" type="number" step="any" placeholder="15" /><Button type="submit" class="h-11" :disabled="!Number(customPercent)">{{ $t('common.save') }}</Button></div>
+        </form>
       </div>
-
-      <DialogFooter class="sm:justify-start">
-        <DialogClose as-child>
-          <Button type="button" variant="secondary">
-            Cerrar
-          </Button>
-        </DialogClose>
-      </DialogFooter>
     </DialogContent>
   </Dialog>
 </template>
-
-<script setup lang="ts">
-import { ref } from 'vue'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogClose,
-} from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import axios from 'axios'
-
-const props = defineProps<{
-  isOpen: boolean
-  holding: any
-}>()
-
-const emit = defineEmits(['update:isOpen'])
-
-const customPercent = ref('')
-
-const setAlert = async (percent: number) => {
-  if (!percent || isNaN(percent)) return;
-  
-  try {
-    const symbol = props.holding?.symbol || props.holding?.ticker || props.holding?.id;
-    // Assuming backend will calculate target price based on current DB price
-    await axios.post('/api/investment-alerts', {
-      symbol: symbol,
-      target_percent: percent,
-    })
-    
-    alert(`Alerta Guardada: Te avisaremos cuando ${symbol} varíe un ${percent > 0 ? '+' : ''}${percent}%.`)
-    
-    emit('update:isOpen', false)
-  } catch (error) {
-    alert('Error: No se pudo guardar la alerta.')
-  }
-}
-</script>

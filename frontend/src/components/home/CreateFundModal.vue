@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUser } from '@/composables/useUser'
+import ErrorNote from '@/components/common/ErrorNote.vue'
 import { formatCurrency } from '@/lib/data'
 
 const props = defineProps<{
@@ -27,16 +28,18 @@ const name = ref('')
 const balance = ref(0)
 const icon = ref('📦')
 const isSubmitting = ref(false)
+const failed = ref(false)
 
 const isOverLimit = computed(() => balance.value > freeMoney.value)
 
 const handleCreate = async () => {
   if (!name.value || balance.value < 0 || isOverLimit.value) return
   isSubmitting.value = true
+  failed.value = false
   const success = await createFund({
     name: name.value,
-    balance: balance.value,
-    color: '#3b82f6', // Default blue
+    balance: Number(balance.value) || 0,
+    color: '#22c55e',
     icon: icon.value,
   })
   isSubmitting.value = false
@@ -45,44 +48,42 @@ const handleCreate = async () => {
     balance.value = 0
     icon.value = '📦'
     emit('update:open', false)
+  } else {
+    failed.value = true
   }
 }
 </script>
 
 <template>
   <Dialog :open="open" @update:open="$emit('update:open', $event)">
-    <DialogContent class="sm:max-w-[425px]">
+    <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Create New Fund</DialogTitle>
-        <DialogDescription>
-          Set up a new fund (caja) to track specific savings or expenses.
-        </DialogDescription>
+        <DialogTitle>{{ $t('funds.newFund') }}</DialogTitle>
+        <DialogDescription>{{ $t('funds.newFundDesc') }}</DialogDescription>
       </DialogHeader>
-      <div class="grid gap-4 py-4">
-        <div class="grid grid-cols-4 items-center gap-4">
-          <Label for="icon" class="text-right">Icono (Emoji)</Label>
-          <Input id="icon" v-model="icon" class="col-span-3 text-2xl h-12 w-16 text-center" placeholder="📦" maxlength="5" />
-        </div>
-        <div class="grid grid-cols-4 items-center gap-4">
-          <Label for="name" class="text-right">Name</Label>
-          <Input id="name" v-model="name" class="col-span-3" placeholder="e.g., Vacation Fund" />
-        </div>
-        <div class="grid grid-cols-4 items-center gap-4">
-          <Label for="balance" class="text-right">Initial Balance</Label>
-          <div class="col-span-3 space-y-1">
-            <Input id="balance" type="number" v-model="balance" min="0" step="0.01" />
-            <p v-if="isOverLimit" class="text-xs text-destructive">
-              Cannot exceed free money ({{ formatCurrency(freeMoney, user?.currency) }})
-            </p>
-            <p v-else class="text-xs text-muted-foreground">
-              Available free money: {{ formatCurrency(freeMoney, user?.currency) }}
-            </p>
+      <div class="grid gap-5">
+        <ErrorNote v-if="failed">{{ $t('common.error') }}</ErrorNote>
+        <div class="grid grid-cols-[4.5rem_1fr] gap-3">
+          <div class="grid gap-2">
+            <Label for="icon">{{ $t('funds.icon') }}</Label>
+            <Input id="icon" v-model="icon" class="text-center text-xl md:text-xl" maxlength="5" />
           </div>
+          <div class="grid gap-2">
+            <Label for="name">{{ $t('funds.fundName') }}</Label>
+            <Input id="name" v-model="name" :placeholder="$t('funds.namePlaceholder')" />
+          </div>
+        </div>
+        <div class="grid gap-2">
+          <Label for="balance">{{ $t('funds.initialBalance') }}</Label>
+          <Input id="balance" v-model="balance" type="number" inputmode="decimal" min="0" step="0.01" :aria-invalid="isOverLimit" />
+          <p :class="['text-xs', isOverLimit ? 'text-destructive' : 'text-muted-foreground']">
+            {{ $t(isOverLimit ? 'funds.overFree' : 'funds.freeAvailable', { amount: formatCurrency(freeMoney, user?.currency) }) }}
+          </p>
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" @click="$emit('update:open', false)">Cancel</Button>
-        <Button @click="handleCreate" :disabled="isSubmitting || !name || isOverLimit">Create Fund</Button>
+        <Button variant="outline" @click="$emit('update:open', false)">{{ $t('common.cancel') }}</Button>
+        <Button :disabled="isSubmitting || !name.trim() || isOverLimit" @click="handleCreate">{{ $t('funds.create') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
