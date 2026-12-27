@@ -219,6 +219,7 @@ return [
     |
     */
 
-    'max_execution_time' => 30,
+    // RoadRunner corta la petición al llegar a este límite: debe superar AI_SERVICE_TIMEOUT.
+    'max_execution_time' => (int) env('OCTANE_MAX_EXECUTION_TIME', 180),
 
 ];

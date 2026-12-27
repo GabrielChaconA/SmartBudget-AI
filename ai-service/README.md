@@ -13,6 +13,9 @@ Frontend ──> Laravel (/api/ai/*, auth, caché, persistencia)
            ai-service (FastAPI) ──> Ollama (modelo local)
 ```
 
+- **Solo modelo local**: al arrancar rechaza un `OLLAMA_HOST` remoto y los modelos `*cloud`,
+  porque el contexto lleva datos financieros. El modelo **no tiene acceso a internet**.
+
 ## Requisitos de hardware
 
 El servicio Python es ligero (< 200 MB de RAM). El peso lo pone el modelo que carga Ollama.
@@ -44,7 +47,7 @@ cd ai-service
 python -m venv .venv
 .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
-copy .env.example .env            # y cambia AI_SERVICE_TOKEN
+copy .env.example .env            # y cambia AI_SERVICE_TOKEN (con el valor de ejemplo no arranca)
 uvicorn app.main:create_app --factory --reload --port 8001
 ```
 
@@ -101,6 +104,25 @@ Request y response están definidos con Pydantic y documentados en `/docs`.
 - **Insights inválidos** → `status: "model_error"`, `insights: []` y `reason` (nunca se devuelve
   algo que no cumpla el schema). Si Ollama está caído o hay timeout → 503 / 504.
 - `usage` trae duración y tokens de la llamada: útil para comparar modelos.
+
+### Asistente financiero (`chat@2.0`)
+
+`/v1/chat` solo aconseja cuando se le pregunta, y con las cifras del usuario. Python calcula las
+cifras y el orden de prioridad (balance del mes → deuda → fondo de emergencia → listo para invertir);
+el modelo solo redacta.
+
+| Pregunta | Quién responde |
+|---|---|
+| Precio, marcador, ganancia o pérdida de una inversión | Plantilla con los datos que Laravel envía en `market`. Sin modelo |
+| "¿Puedo invertir 2,000?" | Plantilla con cálculos propios. Evalúa las finanzas, nunca el activo |
+| "Quiero pagar X" | Veredicto por reglas; el modelo redacta (sección siguiente) |
+| Consejo general | Modelo, con las reglas de `prompts/system/advisor_rules.*.md` |
+
+`app/services/guards.py` revisa cada texto del modelo y descarta el que tenga cifras que no salen
+del contexto, una moneda equivocada, opiniones sobre activos o equipos, o que diga haber movido
+dinero. Se reintenta una vez y, si vuelve a fallar, se usa una respuesta calculada.
+`reply_source` indica el origen de la respuesta. Son filtros por reglas: reducen el riesgo, no
+garantizan que nunca se escape una frase.
 
 ### Evaluación de pagos ("Quiero pagar X")
 

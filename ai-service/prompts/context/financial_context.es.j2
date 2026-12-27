@@ -45,7 +45,8 @@
 
 ### Inversiones
 {% for i in ctx.investments %}
-- {{ i.symbol }} ({{ i.type or "—" }}): {{ i.quantity }} unidades, precio promedio {{ i.average_price | money(i.currency or cur) }}, precio actual {{ i.current_price | money(i.currency or cur) }}
+- {{ i.symbol }} ({{ i.type or "—" }}): {{ i.quantity }} unidades, precio promedio {{ i.average_price | money(i.currency or cur) }}, precio actual {{ i.current_price | money(i.currency or cur) }}{% if i.pnl is defined and i.pnl is not none %}, resultado {{ i.pnl | money(i.currency or cur) }} ({{ i.pnl_pct | pct }}){% endif %}
+
 {% else %}
 - Sin inversiones.
 {% endfor %}
@@ -57,3 +58,35 @@
 {% else %}
 - Sin movimientos recientes.
 {% endfor %}
+{% if ctx.fund_movements %}
+
+### Depósitos y retiros de cajas
+{% for m in ctx.fund_movements %}
+- {{ m.date }} · {{ 'depósito' if m.type == 'deposit' else 'retiro' }} · {{ m.amount | money(cur) }}{% if m.fund %} · caja {{ m.fund }}{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if ctx.analysis is defined %}
+
+### Análisis calculado (ya verificado, no lo recalcules)
+- Saldo en cuentas: {{ ctx.analysis.liquid_balance | money(cur) }}
+- Apartado en cajas: {{ ctx.analysis.funds_total | money(cur) }}
+- Dinero libre: {{ ctx.analysis.free_money | money(cur) }}
+- Deuda pendiente: {{ ctx.analysis.debt | money(cur) }}
+- Gasto mensual promedio: {{ ctx.analysis.monthly_expenses | money(cur) }}
+- Excedente mensual: {{ ctx.analysis.monthly_surplus | money(cur) }}
+- Suscripciones al mes: {{ ctx.analysis.monthly_subscriptions | money(cur) }}
+- Retiros en 30 días (suma de todas las cajas y del dinero libre): {{ ctx.analysis.withdrawals | money(cur) }}
+- Meses de gastos cubiertos: {{ ctx.analysis.emergency_months if ctx.analysis.emergency_months is not none else "—" }}
+{% for line in ctx.analysis.signal_lines %}
+- {{ line }}
+{% endfor %}
+- Prioridad sugerida: {{ ctx.analysis.priority_line }}
+{% endif %}
+{% if ctx.market_lines is defined and ctx.market_lines %}
+
+### Datos de mercado (solo datos, no opines sobre ellos)
+{% for line in ctx.market_lines %}
+- {{ line }}
+{% endfor %}
+{% endif %}

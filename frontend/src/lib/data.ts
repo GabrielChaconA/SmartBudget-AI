@@ -284,22 +284,6 @@ export const investmentHoldings = {
   ],
 }
 
-export const aiChatStarters = [
-  "How much did I spend on subscriptions this month?",
-  "Can I afford a $1,500 purchase right now?",
-  "Where can I cut expenses to save more?",
-  "Summarize my spending this week.",
-]
-
-export const aiInitialMessages = [
-  {
-    id: "m1",
-    role: "assistant" as const,
-    content:
-      "Hi Mariana! I'm your SmartBudget assistant. Ask me anything about your spending, savings, or memberships.",
-  },
-]
-
 export function formatCurrency(value: number, currency = "MXN") {
   let maxDigits = 2
   let minDigits = 2

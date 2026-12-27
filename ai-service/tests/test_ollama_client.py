@@ -220,3 +220,13 @@ async def test_override_model_is_used(fake_ollama: FakeOllama):
 
     assert result.model == "gemma4:e4b"
     assert fake_ollama.chat_bodies()[0]["model"] == "gemma4:e4b"
+
+
+async def test_capabilities_do_not_use_the_short_health_timeout():
+    """Con Ollama en frío /api/show tarda más que un health check y el primer mensaje daba 503."""
+    fake = FakeOllama()
+    client = make_client(fake, ollama_health_timeout_seconds=1)
+
+    await client.capabilities("qwen3:8b")
+
+    assert fake.requests[0].extensions["timeout"]["read"] >= 30

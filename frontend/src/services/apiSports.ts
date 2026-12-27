@@ -1,24 +1,18 @@
 import axios from 'axios'
 
-const API_KEY = import.meta.env.VITE_API_SPORTS_KEY
+// Las llaves viven en el backend (config/market.php): aquí solo se usa el proxy autenticado.
 
-const api = axios.create({ baseURL: '' })
-// Remove authorization header if any global interceptor adds it
-delete api.defaults.headers.common['Authorization']
-
-// Maps OddsApi sport keys to API-Sports proxy endpoints
+// OddsApi sport keys -> proveedor en /api/market
 const SPORT_API_MAP: Record<string, string> = {
-  'americanfootball_nfl': '/api-sports-americanfootball',
-  'basketball_nba': '/api-sports-basketball',
-  'soccer_epl': '/api-sports-football',
-  'soccer_uefa_champs_league': '/api-sports-football',
-  'soccer_spain_la_liga': '/api-sports-football',
-  'soccer_mexico_ligamx': '/api-sports-football',
-  'baseball_mlb': '/api-sports-baseball',
-  'icehockey_nhl': '/api-sports-hockey',
+  'americanfootball_nfl': '/api/market/api-sports-americanfootball',
+  'basketball_nba': '/api/market/api-sports-basketball',
+  'soccer_epl': '/api/market/api-sports-football',
+  'soccer_uefa_champs_league': '/api/market/api-sports-football',
+  'soccer_spain_la_liga': '/api/market/api-sports-football',
+  'soccer_mexico_ligamx': '/api/market/api-sports-football',
+  'baseball_mlb': '/api/market/api-sports-baseball',
+  'icehockey_nhl': '/api/market/api-sports-hockey',
 }
-
-const SPORTMONKS_KEY = import.meta.env.VITE_SPORTMONKS_KEY || import.meta.env.VITE_SPORTMONKS_API_KEY
 
 // Local cache to avoid burning API requests
 const logoCache = new Map<string, string | null>()
@@ -50,14 +44,9 @@ async function loadServerCache() {
 
 export const apiSportsService = {
   async getSportmonksTeamLogo(teamName: string): Promise<string | null> {
-    const key = SPORTMONKS_KEY
-    if (!key) return null
-
     try {
       const queryName = encodeURIComponent(teamName)
-      const response = await api.get(`/sportmonks-api/v3/football/teams/search/${queryName}`, {
-        params: { api_token: key }
-      })
+      const response = await axios.get(`/api/market/sportmonks/teams/search/${queryName}`)
       const results = response.data?.data
       if (results && results.length > 0) {
          return results[0].image_path || null
@@ -70,14 +59,9 @@ export const apiSportsService = {
   },
 
   async getSportmonksLeagueLogo(leagueName: string): Promise<string | null> {
-    const key = SPORTMONKS_KEY
-    if (!key) return null
-
     try {
       const queryName = encodeURIComponent(leagueName)
-      const response = await api.get(`/sportmonks-api/v3/football/leagues/search/${queryName}`, {
-        params: { api_token: key }
-      })
+      const response = await axios.get(`/api/market/sportmonks/leagues/search/${queryName}`)
       const results = response.data?.data
       if (results && results.length > 0) {
          return results[0].image_path || null
@@ -114,27 +98,20 @@ export const apiSportsService = {
 
     let logoUrl = null
 
-    if (API_KEY) {
-      const baseUrl = SPORT_API_MAP[sportKey]
-      if (baseUrl) {
-        try {
-          const queryName = encodeURIComponent(teamName)
-          const response = await api.get(`${baseUrl}/teams`, {
-            params: { search: queryName },
-            headers: {
-              'x-rapidapi-key': API_KEY,
-              'x-apisports-key': API_KEY
-            }
-          })
+    const baseUrl = SPORT_API_MAP[sportKey]
+    if (baseUrl) {
+      try {
+        const response = await axios.get(`${baseUrl}/teams`, {
+          params: { search: teamName }
+        })
 
-          const results = response.data.response
-          if (results && results.length > 0) {
-             const firstMatch = results[0]
-             logoUrl = firstMatch.team?.logo || firstMatch.logo || null
-          }
-        } catch (error) {
-          console.error(`Error fetching logo for ${teamName} from API-Sports:`, error)
+        const results = response.data.response
+        if (results && results.length > 0) {
+           const firstMatch = results[0]
+           logoUrl = firstMatch.team?.logo || firstMatch.logo || null
         }
+      } catch (error) {
+        console.error(`Error fetching logo for ${teamName} from API-Sports:`, error)
       }
     }
 
@@ -183,27 +160,20 @@ export const apiSportsService = {
 
     let logoUrl = null
 
-    if (API_KEY) {
-      const baseUrl = SPORT_API_MAP[sportKey]
-      if (baseUrl) {
-        try {
-          const queryName = encodeURIComponent(leagueName)
-          const response = await api.get(`${baseUrl}/leagues`, {
-            params: { search: queryName },
-            headers: {
-              'x-rapidapi-key': API_KEY,
-              'x-apisports-key': API_KEY
-            }
-          })
+    const baseUrl = SPORT_API_MAP[sportKey]
+    if (baseUrl) {
+      try {
+        const response = await axios.get(`${baseUrl}/leagues`, {
+          params: { search: leagueName }
+        })
 
-          const results = response.data.response
-          if (results && results.length > 0) {
-             const firstMatch = results[0]
-             logoUrl = firstMatch.league?.logo || firstMatch.logo || null
-          }
-        } catch (error) {
-          console.error(`Error fetching league logo for ${leagueName}:`, error)
+        const results = response.data.response
+        if (results && results.length > 0) {
+           const firstMatch = results[0]
+           logoUrl = firstMatch.league?.logo || firstMatch.logo || null
         }
+      } catch (error) {
+        console.error(`Error fetching league logo for ${leagueName}:`, error)
       }
     }
 

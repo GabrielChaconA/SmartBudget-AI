@@ -40,6 +40,11 @@ Más allá de ser un simple rastreador de gastos, esta plataforma actúa como un
 - **Net Worth Tracker:** Un panorama global y exacto de tus activos menos tus pasivos en cualquier divisa (Soporte Multi-moneda Automático USD/MXN).
 - **Tasas de Ahorro e Inteligencia:** Análisis de la relación ingreso/gasto y recomendaciones automáticas de distribución patrimonial.
 
+### Asistente Financiero Local
+- **Consejos con tus datos:** Responde sobre gastos, cajas, deudas e inversiones, solo cuando se le pregunta.
+- **Privado:** Usa un modelo local (Ollama) sin acceso a internet; precios y marcadores los consulta el backend.
+- **Sin opiniones:** Informa datos de mercado, pero no opina sobre activos o equipos.
+
 ### Seguridad y UX Premium
 - **Autenticación Delegada:** Inicio de sesión *frictionless* usando OAuth 2.0 (Google).
 - **Internacionalización Nativa (i18n):** Experiencia fluida tanto en Inglés como en Español.
@@ -117,6 +122,10 @@ php artisan key:generate
 # Ejecutar migraciones y seeders
 ./vendor/bin/sail artisan migrate --seed
 ```
+
+### Asistente Financiero
+Requiere [Ollama](https://ollama.com) y el servicio de [ai-service](ai-service/README.md). Usa el mismo
+`AI_SERVICE_TOKEN` en `backend/.env` y `ai-service/.env`. Las llaves de mercado van solo en `backend/.env`.
 
 ### Configuración del Frontend
 ```bash

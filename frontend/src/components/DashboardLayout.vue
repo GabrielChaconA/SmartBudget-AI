@@ -57,6 +57,7 @@ const navItems = computed(() => [
   { href: "/analytics", label: t('nav.analytics'), short: t('nav.analytics'), icon: ChartColumnIncreasing },
   { href: "/investments", label: t('nav.investments'), short: t('nav.investments'), icon: TrendingUp },
   { href: "/memberships", label: t('nav.memberships'), short: t('nav.memberships'), icon: CreditCard },
+  { href: "/chat", label: t('nav.assistant'), short: t('nav.assistant'), icon: Sparkles },
   { href: "/profile", label: t('nav.profile'), short: t('nav.profile'), icon: User },
 ])
 

@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -25,6 +24,7 @@ from app.schemas.purchase import (
     PurchaseMetricsOut,
     PurchaseReasonOut,
 )
+from app.services.guards import EXECUTION_CLAIMS
 from app.services.exceptions import InvalidModelOutput, ModelTimeout, ModelUnavailable
 from app.services.ollama_client import OllamaClient
 from app.services.prompt_loader import PromptRegistry, money, pct
@@ -35,14 +35,6 @@ from app.services.purchase.verdict_rules import DEFAULT_THRESHOLDS, evaluate
 logger = logging.getLogger("app.purchase")
 
 TASK = "purchase_check"
-
-# Frases en las que el modelo afirma haber ejecutado (o que ejecutará) un movimiento.
-_EXECUTION_CLAIMS = re.compile(
-    r"\b(ya (?:pagu[eé]|transfer[ií]|realic[eé])|he (?:pagado|transferido|realizado el pago)|"
-    r"realizar[eé] el pago|proceder[eé] a pagar|voy a (?:pagar|transferir)|"
-    r"i(?:'ve| have) (?:paid|transferred|made the payment)|i will (?:pay|transfer)|i'll (?:pay|transfer))\b",
-    re.IGNORECASE,
-)
 
 METRIC_KEYS = (
     "amount",
@@ -207,7 +199,7 @@ async def evaluate_purchase(
         text = result.data.message.strip()
         if not is_grounded(text, allowed_numbers(m)):
             logger.warning("purchase.message ungrounded_figures model=%s", result.model)
-        elif _EXECUTION_CLAIMS.search(text):
+        elif EXECUTION_CLAIMS.search(text):
             logger.warning("purchase.message execution_claim model=%s", result.model)
         else:
             message, used_model, usage = text, result.model, Usage.from_result(result)

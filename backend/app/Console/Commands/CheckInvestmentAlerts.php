@@ -6,14 +6,16 @@ use Illuminate\Console\Command;
 use App\Models\InvestmentAlert;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\InvestmentAlertMail;
-use Illuminate\Support\Facades\Http;
+use App\Services\Market\MarketGateway;
+use App\Services\Market\MarketUnavailable;
+use InvalidArgumentException;
 
 class CheckInvestmentAlerts extends Command
 {
     protected $signature = 'alerts:check';
     protected $description = 'Check active investment alerts against current prices (simulated logic for API)';
 
-    public function handle()
+    public function handle(MarketGateway $market)
     {
         $alerts = InvestmentAlert::where('is_active', true)->with('user')->get();
         if ($alerts->isEmpty()) {
@@ -36,22 +38,14 @@ class CheckInvestmentAlerts extends Command
         foreach ($symbols as $symbol) {
             // Simple heuristic: if it has more than 5 chars, it's likely a crypto ID like 'bitcoin'
             // We use CoinGecko here just to get the price reliably in USD
-            if (strlen($symbol) > 5 || in_array($symbol, ['btc', 'eth', 'sol', 'ada'])) {
-                try {
-                    $response = Http::get("https://api.coingecko.com/api/v3/simple/price?ids={$symbol}&vs_currencies=usd");
-                    if ($response->successful()) {
-                        $prices[$symbol] = $response->json()[$symbol]['usd'] ?? null;
-                    }
-                } catch (\Exception $e) {}
-            } else {
-                // Finnhub for stocks
-                try {
-                    $token = config('services.finnhub.key');
-                    $response = Http::get("https://finnhub.io/api/v1/quote?symbol={$symbol}&token={$token}");
-                    if ($response->successful()) {
-                        $prices[$symbol] = $response->json()['c'] ?? null;
-                    }
-                } catch (\Exception $e) {}
+            $isCrypto = strlen($symbol) > 5 || in_array($symbol, ['btc', 'eth', 'sol', 'ada']);
+            try {
+                // MarketGateway valida el símbolo: antes se concatenaba en la URL junto a la llave.
+                $prices[$symbol] = $isCrypto
+                    ? $market->get('coingecko', 'simple/price', ['ids' => $symbol, 'vs_currencies' => 'usd'])[$symbol]['usd'] ?? null
+                    : $market->get('finnhub', 'quote', ['symbol' => $symbol])['c'] ?? null;
+            } catch (MarketUnavailable|InvalidArgumentException) {
+                // Sin precio no se evalúa la alerta.
             }
         }
 

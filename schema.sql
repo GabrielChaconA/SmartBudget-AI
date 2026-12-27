@@ -43,6 +43,7 @@ CREATE TABLE settings (
     monthly_income DECIMAL(15,2) DEFAULT 0,
     payday INT DEFAULT 15,
     ai_enabled BOOLEAN DEFAULT true,
+    declared_debt DECIMAL(15,2) NULL, -- deuda pendiente que declara el usuario
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
 );
@@ -211,7 +212,7 @@ CREATE TABLE financial_snapshots (
 CREATE TABLE conversations (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES users(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
+    title TEXT NOT NULL, -- cifrado (App\Casts\EncryptedText)
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
 );
@@ -221,7 +222,9 @@ CREATE TABLE messages (
     id SERIAL PRIMARY KEY,
     conversation_id INT REFERENCES conversations(id) ON DELETE CASCADE,
     sender VARCHAR(50) NOT NULL, -- 'user' or 'assistant'
-    content TEXT NOT NULL,
+    content TEXT NOT NULL, -- cifrado (App\Casts\EncryptedText)
+    intent VARCHAR(30) NULL,
+    prompt_version VARCHAR(50) NULL,
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
 );

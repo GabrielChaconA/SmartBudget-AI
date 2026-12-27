@@ -248,4 +248,43 @@ class AiServiceClientTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->url() === 'http://otro-host:9000/v1/insights'
             && $request->hasHeader('X-AI-Service-Token', self::TOKEN));
     }
+
+    /** @return array<string, array{string, string}> */
+    public static function unsafeConfig(): array
+    {
+        return [
+            'http a un host público' => ['http://ai.example.com', self::TOKEN],
+            'http a una IP pública' => ['http://8.8.8.8:8001', self::TOKEN],
+            'sin token' => ['http://127.0.0.1:8001', ''],
+            'token corto' => ['http://127.0.0.1:8001', 'corto'],
+            'sin url' => ['', self::TOKEN],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unsafeConfig')]
+    public function test_context_is_not_sent_with_unsafe_config(string $url, string $token): void
+    {
+        config(['services.ai.url' => $url, 'services.ai.token' => $token]);
+        Http::fake();
+
+        try {
+            $this->client()->chat(7, $this->context(), [], 'hola');
+            $this->fail('Se esperaba AiServiceUnavailable');
+        } catch (AiServiceUnavailable $e) {
+            $this->assertSame('misconfigured', $e->reason);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_private_and_https_hosts_are_accepted(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'ok', 'insights' => []])]);
+
+        foreach (['http://127.0.0.1:8001', 'http://192.168.1.10:8001', 'http://ai-service:8000', 'https://ai.example.com'] as $url) {
+            config(['services.ai.url' => $url]);
+            $this->client()->insights(7, $this->context());
+        }
+
+        Http::assertSentCount(4);
+    }
 }
