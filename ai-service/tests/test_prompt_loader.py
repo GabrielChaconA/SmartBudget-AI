@@ -37,7 +37,7 @@ def prompts_copy(tmp_path: Path) -> Path:
 def test_real_prompts_load_with_required_tasks():
     registry = PromptRegistry.load(PROMPTS, required_tasks=REQUIRED_PROMPT_TASKS)
 
-    assert registry.version("chat") == "chat@2.2"
+    assert registry.version("chat") == "chat@2.3"
     assert registry.version("insights") == "insights@1.0"
     assert registry.version("purchase_check") == "purchase_check@1.1"
 
@@ -51,7 +51,7 @@ def test_render_chat_builds_system_examples_history_and_user(language: str):
         "chat", language, context=CONTEXT, history=history, user_message="¿Cuánto pago de Netflix?"
     )
 
-    assert rendered.version == "chat@2.2"
+    assert rendered.version == "chat@2.3"
     assert rendered.schema["required"] == ["reply", "intent"]
     system = rendered.messages[0]
     assert system["role"] == "system"
@@ -139,7 +139,7 @@ def test_example_not_matching_schema_is_reported(prompts_copy: Path):
 
 def test_invalid_version_is_reported(prompts_copy: Path):
     path = prompts_copy / "tasks" / "chat.yaml"
-    path.write_text(path.read_text(encoding="utf-8").replace('"2.2"', '"latest"'), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace('"2.3"', '"latest"'), encoding="utf-8")
 
     with pytest.raises(PromptConfigError, match="version"):
         PromptRegistry.load(prompts_copy)

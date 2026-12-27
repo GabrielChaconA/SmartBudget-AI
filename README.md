@@ -113,6 +113,9 @@ docker compose up -d
 - La primera vez se descarga el modelo (varios GB). Progreso: `docker compose logs -f ollama-pull`.
 - Usa su propia base de datos, que empieza vacía. Datos de prueba opcionales, antes de registrar usuarios:
   `docker compose exec -T db psql -U smartbudget smartbudget < backend/seed.sql`
+- **GPU NVIDIA en Windows + WSL2** (opcional, mucho más rápido): agrega a `.env` la línea
+  `COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml` y ejecuta `docker compose up -d`.
+  Comprueba con `docker compose exec ollama ollama ps`.
 - `docker compose down` detiene todo; con `-v` **borra también la base de datos**.
 
 Para desarrollar con recarga en vivo, sigue los pasos manuales:

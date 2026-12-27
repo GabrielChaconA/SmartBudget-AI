@@ -230,3 +230,19 @@ async def test_capabilities_do_not_use_the_short_health_timeout():
     await client.capabilities("qwen3:8b")
 
     assert fake.requests[0].extensions["timeout"]["read"] >= 30
+
+
+async def test_warm_up_loads_model_with_chat_context_size(fake_ollama: FakeOllama):
+    fake_ollama.chat_handler = lambda request: chat_ok("Hola")
+    client = make_client(fake_ollama)
+
+    await client.warm_up()
+
+    body = fake_ollama.chat_bodies()[0]
+    assert body["model"] == "qwen3:8b" and body["options"] == {"num_ctx": 8192, "num_predict": 1}
+
+
+async def test_warm_up_failure_does_not_raise(fake_ollama: FakeOllama):
+    fake_ollama.chat_handler = lambda request: httpx.Response(404, json={"error": "not found"})
+
+    await make_client(fake_ollama).warm_up()

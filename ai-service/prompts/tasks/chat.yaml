@@ -5,7 +5,7 @@
 # market.*  -> respuestas de datos (sin modelo, market_reply.py).
 # advice.*  -> consejo determinista: se usa si el texto del modelo no pasa los filtros.
 name: chat
-version: "2.2"
+version: "2.3"
 system: [persona, guardrails, advisor_rules]
 instructions_in: system
 context: financial_context
@@ -26,6 +26,13 @@ texts:
     no_opinion: >-
       Solo puedo darte los datos: no opino si conviene comprar, vender o apostar, ni hago pronósticos.
       Si quieres, reviso si una inversión cabe en tus finanzas.
+    slow_model: "El modelo tardó demasiado en redactar la respuesta. Esto es lo que calculé con tus datos:"
+    buy:
+      intro: "No elijo activos por ti ni hago pronósticos, pero esto dicen tus números:"
+      free: "Tienes {amount} de dinero libre para invertir sin tocar tus cajas."
+      no_free: "No tienes dinero libre ({amount}): una compra ahora saldría de lo que apartaste en tus cajas."
+      concentrated: "{symbol} es el {pct} de lo que has comprado en {currency} ({total} en total): comprar más aumenta esa dependencia."
+      general: "En general, repartir entre distintos tipos de inversión reduce el riesgo de depender de uno solo. Si me dices un monto, reviso si cabe en tus finanzas."
     invest_scope: "Esto solo evalúa tus finanzas, no si el activo es una buena inversión. La decisión es tuya."
     market:
       price: "{asset} ({symbol}) cotiza en {price}"
@@ -93,6 +100,13 @@ texts:
     no_opinion: >-
       I can only give you the data: I don't say whether to buy, sell or bet, and I don't make forecasts.
       If you want, I can check whether an investment fits your finances.
+    slow_model: "The model took too long to write the answer. This is what I calculated from your data:"
+    buy:
+      intro: "I don't pick assets for you or make forecasts, but this is what your numbers say:"
+      free: "You have {amount} of free money to invest without touching your funds."
+      no_free: "You have no free money ({amount}): buying now would come out of what you set aside in your funds."
+      concentrated: "{symbol} is {pct} of what you have bought in {currency} ({total} in total): buying more increases that dependence."
+      general: "In general, spreading money across different kinds of investments lowers the risk of relying on just one. Give me an amount and I'll check whether it fits your finances."
     invest_scope: "This only evaluates your finances, not whether the asset is a good investment. The decision is yours."
     market:
       price: "{asset} ({symbol}) trades at {price}"

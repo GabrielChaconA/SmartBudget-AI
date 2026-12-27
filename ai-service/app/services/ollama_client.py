@@ -38,6 +38,7 @@ T = TypeVar("T", bound=BaseModel)
 INVALID_OUTPUT_RETRIES = 1
 
 CAPABILITIES_TIMEOUT_SECONDS = 30.0
+WARM_UP_TIMEOUT_SECONDS = 300.0
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
@@ -108,6 +109,28 @@ class OllamaClient:
         caps = frozenset(response.json().get("capabilities") or [])
         self._capabilities[model] = caps
         return caps
+
+    async def warm_up(self) -> None:
+        """Deja el modelo principal cargado. Nunca falla: solo adelanta trabajo."""
+        started = time.perf_counter()
+        try:
+            response = await self._http.post(
+                "/api/chat",
+                json={
+                    "model": normalize_model_name(self._settings.ollama_model),
+                    "messages": [{"role": "user", "content": "Hola"}],
+                    "stream": False,
+                    "keep_alive": self._settings.ollama_keep_alive,
+                    # Mismo num_ctx que el chat: si cambia, Ollama vuelve a cargar el modelo.
+                    "options": {"num_ctx": self._settings.ollama_num_ctx, "num_predict": 1},
+                },
+                timeout=WARM_UP_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("ollama.warm_up failed error=%s", type(exc).__name__)
+        else:
+            logger.info("ollama.warm_up ok duration_ms=%d", int((time.perf_counter() - started) * 1000))
 
     # -------------------------------------------------------------- inference
     async def chat_structured(

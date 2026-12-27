@@ -8,7 +8,9 @@ from pydantic import ValidationError
 
 from app.schemas.context import FinancialContext
 from app.services.advice import analyze
-from app.services.guards import asks_history, asks_opinion, gives_asset_opinion, has_ungrounded_figures, violations
+from app.services.guards import (
+    asks_history, asks_opinion, asks_what_to_buy, gives_asset_opinion, has_ungrounded_figures, violations,
+)
 from tests.conftest import AUTH, FakeOllama, make_settings
 from tests.samples import CONTEXT, ollama_reply
 
@@ -333,3 +335,39 @@ def test_cloud_models_are_rejected(field: str):
 def test_example_token_is_rejected():
     with pytest.raises(ValidationError):
         make_settings(ai_service_token="change-me-to-a-long-random-token")
+
+
+# ------------------------------------------------------- "¿qué compro?"
+def test_what_to_buy_uses_own_numbers_without_picking_an_asset(client: TestClient, fake_ollama: FakeOllama):
+    context = {
+        "currency": "MXN",
+        "accounts": [{"name": "Cartera", "type": "cash", "balance": 500}],
+        "funds": [{"name": "Ahorro", "balance": 500}],
+        "investments": [
+            {"symbol": "XRP", "type": "crypto", "quantity": 10, "average_price": 80, "currency": "MXN"},
+            {"symbol": "BTC", "type": "crypto", "quantity": 1, "average_price": 200, "currency": "MXN"},
+            {"symbol": "VOO", "type": "etf", "quantity": 1, "average_price": 600, "currency": "USD"},
+            {"symbol": "MSFT", "type": "stock", "quantity": 1, "average_price": 300, "currency": "USD"},
+        ],
+    }
+    body = ask(client, "qué me recomiendas comprar más? o compro otra cosa", context=context)
+
+    assert body["reply_source"] == "template" and fake_ollama.chat_bodies() == []
+    assert "No tienes dinero libre (0.00 MXN)" in body["reply"]
+    assert "XRP es el 80% de lo que has comprado en MXN (1,000.00 MXN en total)" in body["reply"]
+    assert "VOO" not in body["reply"]
+
+
+@pytest.mark.parametrize("message", [
+    "¿En qué me conviene invertir?", "qué acciones compro", "¿Qué debería comprar?", "what should I buy?",
+])
+def test_what_to_buy_is_detected(message: str):
+    assert asks_what_to_buy(message)
+
+
+@pytest.mark.parametrize("message", [
+    "¿Puedo comprar una TV de 8,000?", "¿Cómo van mis inversiones?", "¿Qué debería hacer primero con mi dinero?",
+    "¿Qué compré este mes?",
+])
+def test_other_questions_are_not_what_to_buy(message: str):
+    assert not asks_what_to_buy(message)

@@ -3,6 +3,7 @@
 Ejecutar con:  uvicorn app.main:create_app --factory --port 8001
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -45,9 +46,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         client = ollama or OllamaClient(settings)
         app.state.ollama = client
+        warm_up = asyncio.create_task(client.warm_up()) if settings.ollama_warm_up else None
         try:
             yield
         finally:
+            if warm_up:
+                warm_up.cancel()
             await client.aclose()
 
     docs = settings.ai_docs_enabled

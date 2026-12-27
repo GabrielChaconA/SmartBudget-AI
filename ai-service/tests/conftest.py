@@ -29,6 +29,7 @@ def make_settings(**overrides: Any) -> Settings:
         "ai_service_token": TEST_TOKEN,
         "ollama_timeout_seconds": 2,
         "ollama_retry_backoff_seconds": 0,
+        "ollama_warm_up": False,
         "log_level": "INFO",
         "ai_docs_enabled": True,
     }

@@ -37,7 +37,7 @@ def test_chat_success(client: TestClient, fake_ollama: FakeOllama):
     assert body["status"] == "ok"
     assert body["reply"] == CHAT_OK["reply"]
     assert body["intent"] == "spending"
-    assert body["prompt_version"] == "chat@2.2"
+    assert body["prompt_version"] == "chat@2.3"
     assert body["model"] == "qwen3:8b"
     assert body["usage"]["prompt_tokens"] == 900
 
@@ -102,7 +102,7 @@ def test_chat_model_not_downloaded_returns_503(client: TestClient, fake_ollama: 
     assert response.json()["error"]["code"] == "model_unavailable"
 
 
-def test_chat_timeout_returns_uniform_504(client: TestClient, fake_ollama: FakeOllama):
+def test_chat_timeout_answers_with_calculated_analysis(client: TestClient, fake_ollama: FakeOllama):
     def slow(request):
         raise httpx.ReadTimeout("timed out", request=request)
 
@@ -110,8 +110,10 @@ def test_chat_timeout_returns_uniform_504(client: TestClient, fake_ollama: FakeO
 
     response = client.post("/v1/chat", json=chat_body(), headers=AUTH)
 
-    assert response.status_code == 504
-    assert response.json()["error"]["code"] == "model_timeout"
+    assert response.status_code == 200
+    body = response.json()
+    assert body["reply_source"] == "template" and body["model"] is None
+    assert body["reply"].startswith("El modelo tardó demasiado")
 
 
 def test_chat_invalid_model_output_returns_503(client: TestClient, fake_ollama: FakeOllama):

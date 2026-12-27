@@ -3,7 +3,7 @@
   "title": "chat_reply",
   "type": "object",
   "properties": {
-    "reply": { "type": "string", "minLength": 1, "maxLength": 1500 },
+    "reply": { "type": "string", "minLength": 1, "maxLength": 900 },
     "intent": {
       "type": "string",
       "enum": [

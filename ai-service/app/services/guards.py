@@ -130,6 +130,22 @@ def asks_history(message: str) -> bool:
     )
 
 
+# "¿Qué me recomiendas comprar más?", "¿en qué invierto?": pide que se elija un activo.
+_BUY = r"(?:compr(?:ar|o|e|ar[ií]a)|invertir|inviert[oa]|agreg(?:ar|o))"
+_WHAT_TO_BUY = re.compile(
+    rf"\b(?:qu[eé]|cu[aá]l(?:es)?) (?:(?:m[aá]s|otra cosa|acci[oó]n|acciones|criptos?|etfs?) )?"
+    rf"(?:(?:me|te) )?(?:(?:recom|aconsej|sug[ie])\w+ |conviene |deber[ií]a |puedo )?(?:que )?{_BUY}\b"
+    rf"|\ben qu[eé] (?:(?:me|te) )?(?:(?:recom|aconsej|sug[ie])\w+ |conviene |deber[ií]a |puedo )?(?:que )?{_BUY}\b"
+    rf"|\b{_BUY} (?:m[aá]s|otra cosa)\b"
+    r"|\bwhat (?:\w+ )?(?:should|can|do) (?:i|you) (?:\w+ )?(?:buy|invest)\w*\b|\bwhat to (?:buy|invest in)\b|\bbuy (?:more|something else)\b",
+    re.IGNORECASE,
+)
+
+
+def asks_what_to_buy(message: str) -> bool:
+    return bool(_WHAT_TO_BUY.search(message))
+
+
 def asks_investment_result(message: str) -> bool:
     return bool(_ASKS_RESULT.search(message) or _ASKS_PORTFOLIO.search(message))
 

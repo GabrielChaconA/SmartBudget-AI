@@ -40,7 +40,9 @@ class Settings(BaseSettings):
     ollama_health_timeout_seconds: float = Field(3.0, gt=0)
     ollama_max_retries: int = Field(1, ge=0, le=3)
     ollama_retry_backoff_seconds: float = Field(0.5, ge=0)
-    ollama_keep_alive: str = "10m"
+    ollama_keep_alive: str = "1h"
+    # Carga el modelo al iniciar el servicio: la primera carga desde disco tarda cerca de un minuto.
+    ollama_warm_up: bool = True
     ollama_num_ctx: int = Field(8192, ge=512)
     ollama_temperature: float = Field(0.2, ge=0, le=2)
 

@@ -20,13 +20,14 @@ from app.schemas.inference import (
     InsightsResponse,
 )
 from app.services.advice import FinancialAnalysis, analyze
-from app.services.exceptions import InvalidModelOutput
+from app.services.exceptions import InvalidModelOutput, ModelTimeout
 from app.services.guards import (
     asked_kinds,
     asks_history,
     asks_investment_result,
     asks_opinion,
     asks_today,
+    asks_what_to_buy,
     mentions_investing,
     mentions_portfolio,
     result_ranking,
@@ -170,6 +171,40 @@ def _result_lines(req: ChatRequest, prompts: PromptRegistry, market: MarketData 
     return header + lines
 
 
+# Un solo activo con más de la mitad de lo invertido se señala como concentración.
+HIGH_CONCENTRATION = Decimal("0.5")
+
+
+def _buy_lines(req: ChatRequest, a: FinancialAnalysis, prompts: PromptRegistry) -> list[str]:
+    """"¿Qué compro?": capacidad y concentración del portafolio, sin elegir un activo."""
+    lang, currency = req.language, req.context.currency
+
+    def text(key: str, **values: str) -> str:
+        return prompts.text("chat", lang, f"buy.{key}", **values)
+
+    lines = [text("intro")]
+    if a.free_money is not None:
+        lines.append(text("free" if a.free_money > 0 else "no_free", amount=money(a.free_money, currency)))
+    lines += _signal_lines(a, currency, prompts, lang)
+
+    # Lo comprado se compara dentro de cada moneda: aquí no hay tipo de cambio.
+    cost: dict[str, dict[str, Decimal]] = {}
+    etf_symbols: set[str] = set()
+    for inv in req.context.investments:
+        if (inv.type or "").lower() in ("etf", "etfs"):
+            etf_symbols.add(inv.symbol.upper())  # un ETF ya reparte: no cuenta como depender de uno solo
+        by_symbol = cost.setdefault(inv.currency or currency, {})
+        symbol = inv.symbol.upper()
+        by_symbol[symbol] = by_symbol.get(symbol, Decimal(0)) + inv.quantity * inv.average_price
+    for cur, by_symbol in cost.items():
+        total = sum(by_symbol.values(), Decimal(0))
+        symbol, top = max(by_symbol.items(), key=lambda item: item[1])
+        if symbol not in etf_symbols and len(by_symbol) > 1 and total > 0 and top / total > HIGH_CONCENTRATION:
+            lines.append(text("concentrated", symbol=symbol, pct=f"{top / total * 100:.0f}%",
+                              total=money(total, cur), currency=cur))
+    return [*lines, _priority_line(a, prompts, lang), text("general"), prompts.text("chat", lang, "advice.disclaimer")]
+
+
 HISTORY_MONTHS = 3
 HISTORY_ITEMS = 5
 
@@ -273,6 +308,10 @@ async def run_chat(
             # Hay inversiones pero ningún precio: se dice, en lugar de dejar que el modelo improvise.
             return template_reply([prompts.text("chat", lang, "results.unavailable")], "investments")
 
+    # "¿Qué me recomiendas comprar más?": sus números, sin elegir un activo.
+    if payment is None and market is None and req.context.investments and asks_what_to_buy(req.message):
+        return template_reply(_buy_lines(req, analysis, prompts), "advice")
+
     # "¿Cuáles son mis movimientos recientes?": se listan los registros, sin modelo.
     if payment is None and market is None and asks_history(req.message):
         if lines := _history_lines(req, prompts):
@@ -329,9 +368,17 @@ async def run_chat(
 
     messages = rendered.messages
     for attempt in range(1, REPLY_ATTEMPTS + 1):
-        result = await ollama.chat_structured(
-            messages, ChatModelOutput, schema=rendered.schema, model=model, task="chat"
-        )
+        try:
+            result = await ollama.chat_structured(
+                messages, ChatModelOutput, schema=rendered.schema, model=model, task="chat"
+            )
+        except ModelTimeout:
+            # Equipo lento o modelo recién cargado: mejor el análisis ya calculado que un error.
+            return template_reply(
+                [prompts.text("chat", lang, "slow_model"), *market_lines,
+                 _template_advice(analysis, currency, prompts, lang)],
+                "advice",
+            )
         problems = violations(result.data.reply, sources, assets)
         if not problems:
             reply = result.data.reply

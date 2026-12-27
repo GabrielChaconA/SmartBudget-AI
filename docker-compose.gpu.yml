@@ -1,0 +1,14 @@
+# Opcional: Ollama con GPU NVIDIA en Windows + WSL2, sin instalar NVIDIA Container Toolkit.
+# Usa los controladores que WSL ya expone. Se activa agregando a .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml
+services:
+  ollama:
+    devices:
+      - /dev/dxg:/dev/dxg
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    environment:
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+      # Menos memoria por conversación: cabe más del modelo en la GPU.
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0
