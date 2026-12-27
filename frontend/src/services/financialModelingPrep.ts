@@ -6,9 +6,9 @@ const BASE_URL = '/api/market/fmp'
 export interface FMPProfile {
   symbol: string;
   companyName: string;
-  mktCap: number;
+  marketCap: number;
   image: string;
-  exchangeShortName: string;
+  exchange: string;
 }
 
 export interface FMPGainer {
@@ -24,7 +24,7 @@ import { finnhubService } from './finnhub'
 export const fmpService = {
   async getProfile(symbol: string): Promise<FMPProfile | null> {
     try {
-      const response = await axios.get(`${BASE_URL}/profile/${encodeURIComponent(symbol)}`)
+      const response = await axios.get(`${BASE_URL}/profile`, { params: { symbol } })
       if (response.data && response.data.length > 0) {
         return response.data[0]
       }

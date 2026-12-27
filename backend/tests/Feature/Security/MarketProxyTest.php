@@ -77,7 +77,7 @@ class MarketProxyTest extends TestCase
     {
         Log::spy();
         Http::fake(['financialmodelingprep.com/*' => Http::response(['error' => 'bad key secret-fmp'], 403)]);
-        $response = $this->getJson('/api/market/fmp/profile/AAPL')->assertStatus(502);
+        $response = $this->getJson('/api/market/fmp/profile?symbol=AAPL')->assertStatus(502);
         $this->assertStringNotContainsString('secret', $response->getContent());
 
         Http::fake(['api.sportmonks.com/*' => fn () => throw new ConnectionException('failed for https://x?api_token=secret-sportmonks')]);
@@ -92,9 +92,21 @@ class MarketProxyTest extends TestCase
     public function test_missing_key_does_not_call_provider(): void
     {
         config(['market.providers.finnhub.key' => null]);
+        Log::spy();
         Http::fake();
-        $this->getJson('/api/market/finnhub/quote?symbol=AAPL')->assertStatus(502);
+        $this->getJson('/api/market/finnhub/quote?symbol=AAPL')->assertStatus(503);
         Http::assertNothingSent();
+        Log::shouldHaveReceived('warning')->once()->with('market.missing_key', ['provider' => 'finnhub']);
+    }
+
+    public function test_fmp_uses_the_stable_api(): void
+    {
+        Http::fake(['financialmodelingprep.com/*' => Http::response([['symbol' => 'AAPL']])]);
+
+        $this->getJson('/api/market/fmp/profile?symbol=AAPL')->assertOk()->assertJsonPath('0.symbol', 'AAPL');
+
+        Http::assertSent(fn (Request $r) => str_starts_with($r->url(), 'https://financialmodelingprep.com/stable/profile?')
+            && $r['symbol'] === 'AAPL');
     }
 
     /** @return array<string, array{string, array<int, string>, array<int, string>, bool}> */

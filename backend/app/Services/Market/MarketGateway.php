@@ -29,7 +29,8 @@ class MarketGateway
         $this->assertAllowed($config, $path, $query);
 
         if ($config['auth'] !== null && blank($config['key'])) {
-            throw new MarketUnavailable("{$provider}: missing key");
+            Log::warning('market.missing_key', ['provider' => $provider]);
+            throw new MarketNotConfigured("{$provider}: missing key");
         }
 
         ksort($query);
