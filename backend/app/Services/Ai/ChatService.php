@@ -37,7 +37,7 @@ class ChatService
         $context = $this->contextBuilder->build($user);
         $question = $this->parser->parse($message);
         $marketData = $this->marketData($question);
-        if ($this->parser->isAboutPortfolio($message) || ($question['personal'] && $question['assets'] !== [])) {
+        if ($this->parser->isAboutPortfolio($message) || $this->continuesPortfolio($conversation, $message) || ($question['personal'] && $question['assets'] !== [])) {
             $context['investments'] = $this->withCurrentPrices($context['investments']);
         }
 
@@ -63,6 +63,12 @@ class ChatService
 
             return ['conversation' => $conversation, 'reply' => $saved];
         });
+    }
+
+    private function continuesPortfolio(?Conversation $conversation, string $message): bool
+    {
+        return $conversation !== null && $this->parser->isFollowUp($message)
+            && $conversation->messages()->reorder('id', 'desc')->value('intent') === 'investments';
     }
 
     /** @return array<int, array{role: string, content: string}> */
@@ -146,6 +152,7 @@ class ChatService
             }
             if ($price !== null) {
                 $investments[$i]['current_price'] = round($price, 6);
+                $investments[$i]['day_change_pct'] = $quotes[$asset['symbol']]['change_pct'] ?? null;
             }
         }
 

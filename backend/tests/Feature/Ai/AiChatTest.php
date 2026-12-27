@@ -283,6 +283,28 @@ class AiChatTest extends TestCase
         $this->assertArrayNotHasKey('current_price', $investments[2]);
     }
 
+    public function test_portfolio_is_recognised_with_typos_singular_and_follow_up(): void
+    {
+        DB::table('investments')->insert(['user_id' => $this->user->id, 'symbol' => 'VOO', 'type' => 'etfs', 'quantity' => 1, 'average_price' => 500, 'currency' => 'USD']);
+        Http::fake([
+            'finnhub.io/*' => Http::response(['c' => 600, 'dp' => 1.5]),
+            'ai.test/*' => Http::response(['reply' => 'ok', 'intent' => 'investments']),
+        ]);
+        Sanctum::actingAs($this->user);
+        $price = fn () => $this->payload()['context']['investments'][0]['current_price'] ?? null;
+
+        foreach (['como vez mi insvesriones?', 'muestrame mi accion que más creció'] as $message) {
+            $id = $this->postJson('/api/ai/chat', ['message' => $message])->assertCreated()->json('conversation.id');
+            $this->assertEquals(600, $price(), $message);
+        }
+        $this->assertEquals(1.5, $this->payload()['context']['investments'][0]['day_change_pct']);
+
+        $this->postJson('/api/ai/chat', ['message' => 'sí, muéstramelos', 'conversation_id' => $id])->assertCreated();
+        $this->assertEquals(600, $price());
+        $this->postJson('/api/ai/chat', ['message' => '¿Cuánto gasté este mes?', 'conversation_id' => $id])->assertCreated();
+        $this->assertNull($price());
+    }
+
     public function test_settings_are_validated_and_scoped(): void
     {
         $other = User::factory()->create();

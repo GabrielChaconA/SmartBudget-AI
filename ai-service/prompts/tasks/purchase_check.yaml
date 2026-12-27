@@ -4,7 +4,7 @@
 # calculadas: {amount}, {free_money}, {free_after}, {commitments}, {pct_income},
 # {next_payday}, {days_until_payday}, {buffer}, {budget_remaining}, {goals_need}.
 name: purchase_check
-version: "1.0"
+version: "1.1"
 system: [persona, guardrails]
 instructions_in: user
 output: purchase_message
@@ -26,6 +26,7 @@ texts:
       low_buffer: "Después del pago te quedarían {free_after} hasta el {next_payday}, menos del colchón sugerido ({buffer})."
       exceeds_budget: "Con este pago superarías tu presupuesto del mes; te quedan {budget_remaining}."
       goals_at_risk: "Te quedarían {free_after}, menos de lo que tus metas necesitan este mes ({goals_need})."
+      income_unknown: "No tienes ingresos registrados, así que solo comparo el pago con tu dinero libre ({free_money})."
       within_means: "El pago cabe en tu dinero libre ({free_money}) sin afectar tus compromisos."
     metrics:
       amount: Monto del pago
@@ -62,6 +63,7 @@ texts:
       low_buffer: "After paying you would have {free_after} left until {next_payday}, below the suggested buffer ({buffer})."
       exceeds_budget: "This payment would put you over this month's budget; you have {budget_remaining} left."
       goals_at_risk: "You would have {free_after} left, less than your goals need this month ({goals_need})."
+      income_unknown: "You have no recorded income, so I only compare the payment with your free money ({free_money})."
       within_means: "The payment fits in your free money ({free_money}) without affecting your commitments."
     metrics:
       amount: Payment amount

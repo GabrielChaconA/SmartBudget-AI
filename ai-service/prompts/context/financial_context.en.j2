@@ -4,6 +4,7 @@
 - Reference date: {{ ctx.as_of or "—" }}
 - Currency: {{ cur }}
 - Monthly income: {{ ctx.monthly_income | money(cur) }}
+- Average monthly income from their history: {{ ctx.average_month_income | money(cur) }}
 - Payday (day of month): {{ ctx.payday or "—" }}
 - Current month: income {{ ctx.month_income | money(cur) }}, expenses {{ ctx.month_expenses | money(cur) }}
 
@@ -49,6 +50,13 @@
 
 {% else %}
 - No investments.
+{% endfor %}
+
+### Monthly history (totals for the last 6 months; months without activity are not listed)
+{% for h in ctx.monthly_history %}
+- {{ h.month }}: income {{ h.income | money(cur) }}, expenses {{ h.expenses | money(cur) }}, deposits to funds {{ h.fund_deposits | money(cur) }}, withdrawals from funds {{ h.fund_withdrawals | money(cur) }}
+{% else %}
+- No activity in the last 6 months.
 {% endfor %}
 
 ### Recent transactions

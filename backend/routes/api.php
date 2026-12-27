@@ -65,18 +65,17 @@ Route::middleware('auth:sanctum')->group(function () {
             $account = (object)['id' => $accountId];
         }
 
-        if ($amount < 0) {
-            \Illuminate\Support\Facades\DB::table('transactions')->insert([
-                'user_id' => $userId,
-                'account_id' => $account->id,
-                'type' => 'expense',
-                'amount' => abs($amount),
-                'description' => 'Retiro de Dinero Libre',
-                'date' => now(),
-                'created_at' => now(),
-                'updated_at' => now()
-            ]);
-        }
+        // Depósitos y retiros quedan en el historial: de ahí salen las gráficas y el asistente.
+        \Illuminate\Support\Facades\DB::table('transactions')->insert([
+            'user_id' => $userId,
+            'account_id' => $account->id,
+            'type' => $amount > 0 ? 'income' : 'expense',
+            'amount' => abs($amount),
+            'description' => $amount > 0 ? 'Depósito de Dinero Libre' : 'Retiro de Dinero Libre',
+            'date' => now(),
+            'created_at' => now(),
+            'updated_at' => now()
+        ]);
 
         return response()->json(['message' => 'Money added successfully']);
     });

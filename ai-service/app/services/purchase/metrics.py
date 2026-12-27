@@ -103,9 +103,10 @@ def compute_metrics(
         missing_required.append("accounts")
 
     # --- ingreso
-    income = ctx.monthly_income if ctx.monthly_income and ctx.monthly_income > 0 else None
+    income = ctx.known_income()
     if income is None:
-        missing_required.append("monthly_income")
+        # Sin ingreso todavía se puede comparar el pago con el dinero libre (regla income_unknown).
+        missing_optional.append("monthly_income")
 
     # --- payday y compromisos
     payday_date = next_payday(today, ctx.payday) if ctx.payday else None

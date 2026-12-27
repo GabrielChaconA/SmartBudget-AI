@@ -25,7 +25,7 @@ class MarketQuestionParser
     /** El activo se relaciona con el dinero del usuario: se responde con su contexto. */
     private const PERSONAL_TERMS = '/\b(mis?|tengo|tenemos|llevo|he|puedo|podria|deberia|deudas?|ahorros?|ingresos?|gastos?|my|mine|i have|i\'ve|can i|should i|afford)\b/';
 
-    private const PORTFOLIO_TERMS = '/\b(inversion\w*|invert\w*|inviert\w*|portafolio|acciones|cripto\w*|etfs?|perdid\w*|perdido|ganad\w*|ganancia\w*|rendimiento\w*|invest\w*|portfolio|stocks?|shares?|loss\w*|gains?)\b/';
+    private const PORTFOLIO_TERMS = '/\b(inversion\w*|invert\w*|inviert\w*|portafolio|accion|acciones|activos|rentab\w*|cripto\w*|etfs?|perdid\w*|perdido|ganad\w*|ganancia\w*|rendimiento\w*|invest\w*|portfolio|stocks?|shares?|loss\w*|gains?)\b/';
 
     private const NOT_TICKERS = ['MXN', 'USD', 'EUR', 'IA', 'AI', 'TV', 'ETF', 'ETFS', 'SAT', 'ISR', 'IVA', 'NFL', 'NBA', 'MLB', 'NHL', 'OK', 'PC', 'MSI', 'CAT', 'CETES', 'AFORE', 'UDIS', 'SPEI', 'CDMX', 'IMSS', 'BBVA', 'GBM', 'NU', 'EUA', 'USA'];
 
@@ -45,7 +45,31 @@ class MarketQuestionParser
 
     public function isAboutPortfolio(string $message): bool
     {
-        return (bool) preg_match(self::PORTFOLIO_TERMS, self::normalize($message));
+        $text = self::normalize($message);
+
+        return preg_match(self::PORTFOLIO_TERMS, $text) === 1 || $this->hasPortfolioTypo($text);
+    }
+
+    /** "insvesriones", "inverciones": palabras largas a pocas letras de un término de inversión. */
+    private function hasPortfolioTypo(string $text): bool
+    {
+        preg_match_all('/[a-z]{8,20}/', $text, $words);
+        foreach ($words[0] as $word) {
+            foreach (['inversion', 'inversiones', 'portafolio', 'criptomonedas', 'investments'] as $term) {
+                if ($word[0] === $term[0] && levenshtein($word, $term) <= 3) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** "sí", "muéstramelos": continúa la pregunta anterior en lugar de empezar otra. */
+    public function isFollowUp(string $message): bool
+    {
+        return preg_match('/^\W*(si|claro|ok|dale|va|por favor|muestra\w*|yes|sure|please|show)\b/', self::normalize($message)) === 1
+            && str_word_count(self::normalize($message)) <= 5;
     }
 
     /**

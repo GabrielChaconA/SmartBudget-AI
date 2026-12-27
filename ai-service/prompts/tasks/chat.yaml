@@ -5,7 +5,7 @@
 # market.*  -> respuestas de datos (sin modelo, market_reply.py).
 # advice.*  -> consejo determinista: se usa si el texto del modelo no pasa los filtros.
 name: chat
-version: "2.0"
+version: "2.2"
 system: [persona, guardrails, advisor_rules]
 instructions_in: system
 context: financial_context
@@ -41,8 +41,27 @@ texts:
       scheduled: "{league}: {home} contra {away}, programado para {when}."
       unavailable: "No encontré datos disponibles de: {items}."
     results:
+      best_up: "La que más ha crecido {period} es {symbol}: sube {pct}."
+      best_down: "Ninguna ha crecido {period}. La que menos ha bajado es {symbol}: baja {pct}."
+      worst_down: "La que más ha bajado {period} es {symbol}: baja {pct}."
+      worst_up: "Ninguna ha bajado {period}. La que menos ha crecido es {symbol}: sube {pct}."
+      period_total: desde que la registraste
+      period_today: hoy
+      total_gain: "En tus inversiones en {currency} llevas una ganancia total de {amount}."
+      total_loss: "En tus inversiones en {currency} llevas una pérdida total de {amount}."
+      day: "Hoy: {pct}."
+      unavailable: "No pude consultar los precios actuales de tus inversiones en este momento. Inténtalo de nuevo en unos minutos."
       loss: "{symbol}: llevas una pérdida de {amount} ({pct}). Precio promedio {average}, precio actual {current}."
       gain: "{symbol}: llevas una ganancia de {amount} ({pct}). Precio promedio {average}, precio actual {current}."
+    history:
+      month: "{month}: ingresos {income}, gastos {expenses}, depósitos a cajas {deposits}, retiros de cajas {withdrawals}."
+      no_income: "No tienes ingresos registrados en este periodo. Los que agregues con «Agregar dinero» aparecerán aquí."
+      recent: "Últimos movimientos:"
+      income: "ingreso de {amount}"
+      expense: "gasto de {amount}"
+      other: "movimiento de {amount}"
+      fund_deposit: "depósito a caja de {amount}"
+      fund_withdrawal: "retiro de caja de {amount}"
     advice:
       invest_fits: "Si apartas {amount}, te quedarían {free_after} de dinero libre."
       invest_exceeds: "{amount} es más que tu dinero libre, que es de {free_money}."
@@ -89,8 +108,27 @@ texts:
       scheduled: "{league}: {home} vs {away}, scheduled for {when}."
       unavailable: "I found no data available for: {items}."
     results:
+      best_up: "The one that has grown the most {period} is {symbol}: up {pct}."
+      best_down: "None has grown {period}. The one that fell the least is {symbol}: down {pct}."
+      worst_down: "The one that has fallen the most {period} is {symbol}: down {pct}."
+      worst_up: "None has fallen {period}. The one that grew the least is {symbol}: up {pct}."
+      period_total: since you recorded it
+      period_today: today
+      total_gain: "Your {currency} investments are up {amount} in total."
+      total_loss: "Your {currency} investments are down {amount} in total."
+      day: "Today: {pct}."
+      unavailable: "I couldn't get current prices for your investments right now. Please try again in a few minutes."
       loss: "{symbol}: you are down {amount} ({pct}). Average price {average}, current price {current}."
       gain: "{symbol}: you are up {amount} ({pct}). Average price {average}, current price {current}."
+    history:
+      month: "{month}: income {income}, expenses {expenses}, fund deposits {deposits}, fund withdrawals {withdrawals}."
+      no_income: "You have no income recorded in this period. Money you add in the app will show up here."
+      recent: "Latest activity:"
+      income: "income of {amount}"
+      expense: "expense of {amount}"
+      other: "transaction of {amount}"
+      fund_deposit: "fund deposit of {amount}"
+      fund_withdrawal: "fund withdrawal of {amount}"
     advice:
       invest_fits: "If you set aside {amount}, you would have {free_after} of free money left."
       invest_exceeds: "{amount} is more than your free money, which is {free_money}."

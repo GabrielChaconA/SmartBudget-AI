@@ -4,6 +4,7 @@
 - Fecha de referencia: {{ ctx.as_of or "—" }}
 - Moneda: {{ cur }}
 - Ingreso mensual: {{ ctx.monthly_income | money(cur) }}
+- Ingreso mensual promedio según su historial: {{ ctx.average_month_income | money(cur) }}
 - Día de pago (payday): {{ ctx.payday or "—" }}
 - Mes actual: ingresos {{ ctx.month_income | money(cur) }}, gastos {{ ctx.month_expenses | money(cur) }}
 
@@ -49,6 +50,13 @@
 
 {% else %}
 - Sin inversiones.
+{% endfor %}
+
+### Historial por mes (totales de los últimos 6 meses; los meses sin movimientos no aparecen)
+{% for h in ctx.monthly_history %}
+- {{ h.month }}: ingresos {{ h.income | money(cur) }}, gastos {{ h.expenses | money(cur) }}, depósitos a cajas {{ h.fund_deposits | money(cur) }}, retiros de cajas {{ h.fund_withdrawals | money(cur) }}
+{% else %}
+- Sin movimientos en los últimos 6 meses.
 {% endfor %}
 
 ### Movimientos recientes

@@ -9,6 +9,7 @@ con las mismas cifras el resultado siempre es el mismo.
 | high_income_share | 25 % <= pago < 50 % del ingreso | caution |
 | exceeds_budget | presupuesto restante del mes - pago < 0 | caution |
 | goals_at_risk | metas necesitan > 0 y libre después < lo que necesitan al mes | caution |
+| income_unknown | no hay ingreso declarado ni registrado: solo se compara con el dinero libre | caution |
 | within_means | ninguna de las anteriores | ok |
 
 Veredicto: ``no_recomendable`` si hay algún block; ``precaucion`` si hay algún caution;
@@ -59,18 +60,19 @@ class MissingDataError(ValueError):
 def evaluate(m: PurchaseMetrics, t: Thresholds = DEFAULT_THRESHOLDS) -> tuple[Verdict, tuple[Reason, ...]]:
     if m.missing_required:
         raise MissingDataError(f"Faltan datos: {', '.join(m.missing_required)}")
-    assert m.free_after_purchase is not None and m.pct_of_monthly_income is not None
-    assert m.safety_buffer is not None
+    assert m.free_after_purchase is not None
 
     reasons: list[Reason] = []
     free_after = m.free_after_purchase
 
     if free_after < 0:
         reasons.append(Reason("exceeds_free_money", Severity.BLOCK))
-    elif free_after < m.safety_buffer:
+    elif m.safety_buffer is not None and free_after < m.safety_buffer:
         reasons.append(Reason("low_buffer", Severity.CAUTION))
 
-    if m.pct_of_monthly_income >= t.block_income_pct:
+    if m.pct_of_monthly_income is None:
+        reasons.append(Reason("income_unknown", Severity.CAUTION))
+    elif m.pct_of_monthly_income >= t.block_income_pct:
         reasons.append(Reason("very_high_income_share", Severity.BLOCK))
     elif m.pct_of_monthly_income >= t.caution_income_pct:
         reasons.append(Reason("high_income_share", Severity.CAUTION))

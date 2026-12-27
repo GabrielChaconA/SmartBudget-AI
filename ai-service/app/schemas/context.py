@@ -10,7 +10,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, StringConstraints
 
 Language = Literal["es", "en"]
 
@@ -77,6 +77,7 @@ class Investment(_Item):
     quantity: Decimal
     average_price: Money
     current_price: Money | None = None
+    day_change_pct: Decimal | None = Field(None, description="Cambio del día (acciones) o 24 h (cripto), en %")
     currency: Label | None = None
 
 
@@ -97,6 +98,16 @@ class FundMovement(_Item):
     fund: Label | None = None
 
 
+class MonthSummary(_Item):
+    """Totales de un mes con movimientos, calculados por Laravel."""
+
+    month: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}$")]
+    income: Money = Decimal("0")
+    expenses: Money = Decimal("0")
+    fund_deposits: Money = Decimal("0")
+    fund_withdrawals: Money = Decimal("0")
+
+
 class FinancialContext(_Item):
     as_of: date | None = Field(None, description="Fecha de referencia; por defecto, hoy")
     currency: Label = "MXN"
@@ -105,6 +116,7 @@ class FinancialContext(_Item):
     month_income: Money | None = None
     month_expenses: Money | None = None
     average_month_expenses: Money | None = Field(None, description="Promedio de los últimos meses con gastos")
+    average_month_income: Money | None = Field(None, description="Promedio de los meses con ingresos registrados")
     declared_debt: Money | None = Field(None, ge=0, description="Deuda pendiente que declaró el usuario")
     withdrawals_30d: Money | None = Field(None, ge=0, description="Retiros de dinero libre y de cajas, 30 días")
     accounts: list[Account] = Field(default_factory=list)
@@ -115,6 +127,14 @@ class FinancialContext(_Item):
     investments: list[Investment] = Field(default_factory=list)
     recent_transactions: list[Transaction] = Field(default_factory=list)
     fund_movements: list[FundMovement] = Field(default_factory=list)
+    monthly_history: list[MonthSummary] = Field(default_factory=list, max_length=12)
+
+    def known_income(self) -> Decimal | None:
+        """Ingreso mensual declarado; si falta, el promedio de lo que el usuario registró."""
+        for value in (self.monthly_income, self.average_month_income):
+            if value and value > 0:
+                return value
+        return None
 
     def is_empty(self) -> bool:
         """True si no hay ningún dato financiero con el que responder."""

@@ -35,7 +35,7 @@ def test_purchase_check_uses_model_only_for_wording(client: TestClient, fake_oll
     assert body["metrics"]["commitments"] == [{"name": "Netflix", "amount": 299.0, "date": "2026-11-25"}]
     assert body["message_source"] == "model"
     assert body["message"].endswith(DISCLAIMER_ES)
-    assert body["prompt_version"] == "purchase_check@1.0"
+    assert body["prompt_version"] == "purchase_check@1.1"
     assert body["model"] == "qwen3:8b"
 
     # Al modelo se le pasan cifras y veredicto ya calculados, no el contexto completo.
@@ -98,16 +98,26 @@ def test_model_failure_still_returns_deterministic_verdict(
     assert body["message"].endswith(DISCLAIMER_ES)
 
 
-def test_missing_income_is_reported_instead_of_assumed(client: TestClient, fake_ollama: FakeOllama):
-    response = check(client, 1000, context={**CONTEXT, "monthly_income": None})
+def test_missing_income_is_reported_and_only_free_money_is_compared(client: TestClient, fake_ollama: FakeOllama):
+    fake_ollama.down = True
 
-    body = response.json()
-    assert body["status"] == "insufficient_data"
-    assert body["verdict"] is None
+    body = check(client, 1000, context={**CONTEXT, "monthly_income": None}).json()
+
+    assert (body["status"], body["verdict"]) == ("ok", "precaucion")
     assert "monthly_income" in body["missing_data"]
     assert body["metrics"]["pct_of_monthly_income"] is None
-    assert "tu ingreso mensual" in body["message"]
-    assert fake_ollama.chat_bodies() == []
+    assert "income_unknown" in [r["code"] for r in body["reasons"]]
+    too_much = check(client, 900000, context={**CONTEXT, "monthly_income": None}).json()
+    assert too_much["verdict"] == "no_recomendable"
+
+
+def test_income_from_history_is_used_when_not_declared(client: TestClient, fake_ollama: FakeOllama):
+    fake_ollama.down = True
+
+    body = check(client, 8000, context={**CONTEXT, "monthly_income": 0, "average_month_income": 20000}).json()
+
+    assert body["metrics"]["pct_of_monthly_income"] == 40.0
+    assert "monthly_income" not in body["missing_data"]
 
 
 def test_several_missing_fields_listed(client: TestClient):
@@ -115,7 +125,7 @@ def test_several_missing_fields_listed(client: TestClient):
 
     assert body["status"] == "insufficient_data"
     assert set(body["missing_data"]) >= {"accounts", "monthly_income", "payday"}
-    assert "el saldo de tus cuentas, tu ingreso mensual y tu día de pago" in body["message"]
+    assert "el saldo de tus cuentas y tu día de pago" in body["message"]
 
 
 @pytest.mark.parametrize("amount", [0, -5, "abc"])
@@ -151,7 +161,7 @@ def test_chat_detects_payment_intent(client: TestClient, fake_ollama: FakeOllama
     body = response.json()
     assert response.status_code == 200
     assert body["intent"] == "purchase_check"
-    assert body["prompt_version"] == "purchase_check@1.0"
+    assert body["prompt_version"] == "purchase_check@1.1"
     assert body["purchase"]["verdict"] == "precaucion"
     assert body["purchase"]["metrics"]["amount"] == 8000.0
     # El aviso de deuda se agrega al mensaje: el contexto tiene una tarjeta con saldo pendiente.

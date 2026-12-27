@@ -105,7 +105,7 @@ Request y response están definidos con Pydantic y documentados en `/docs`.
   algo que no cumpla el schema). Si Ollama está caído o hay timeout → 503 / 504.
 - `usage` trae duración y tokens de la llamada: útil para comparar modelos.
 
-### Asistente financiero (`chat@2.0`)
+### Asistente financiero (`chat@2.2`)
 
 `/v1/chat` solo aconseja cuando se le pregunta, y con las cifras del usuario. Python calcula las
 cifras y el orden de prioridad (balance del mes → deuda → fondo de emergencia → listo para invertir);

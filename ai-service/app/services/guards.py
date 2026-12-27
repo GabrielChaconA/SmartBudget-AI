@@ -75,8 +75,83 @@ _ASKS_RESULT = re.compile(
 )
 
 
+# Solo se usa cuando Laravel ya reconoció la pregunta como de inversiones propias.
+_ASKS_PORTFOLIO = re.compile(
+    r"\b(crec\w*|rendimi\w*|rentab\w*|sub(?:i[oó]|ido|ieron|en?)|baj(?:[oó]|ado|aron|an?)|mejor|peor|"
+    r"mu[eé]str\w*|mostrar\w*|ens[eé][nñ]\w*|lista\w*|"
+    r"(?:c[oó]mo|qu[eé] tal) (?:ves|vez|va|van|est[aá]n?|andan?)|qu[eé] (?:opinas|piensas)|"
+    r"grew|grown|grow\w*|perform\w*|best|worst|show|list|rose|risen|fell|fallen|dropped)\b"
+    r"|^\W*(?:s[ií]|claro|ok|dale|va|por favor|yes|sure|please)\b",
+    re.IGNORECASE,
+)
+_PORTFOLIO = re.compile(
+    r"\b(inversi[oó]n\w*|acci[oó]n|acciones|cripto\w*|crypto\w*|etfs?|portafolio|portfolio|investments?|stocks?|shares?)\b",
+    re.IGNORECASE,
+)
+_WORST = re.compile(
+    r"\b(peor(?:es)?|worst|menos (?:ha |han )?(?:crec|sub|rend|gan)\w*|m[aá]s (?:ha |han )?(?:baj|ca[ií]|perd)\w*|"
+    r"(?:fell|dropped|lost|fallen) (?:the )?most)\b", re.IGNORECASE,
+)
+_BEST = re.compile(
+    r"\b(mejor(?:es)?|best|top|m[aá]s (?:ha |han |me ha )?(?:crec|sub|rend|gan)\w*|mayor (?:crec|rend|gan)\w*|"
+    r"(?:grew|grown|gained|rose) (?:the )?most)\b", re.IGNORECASE,
+)
+_TODAY = re.compile(r"\b(hoy|today|24 ?h(?:oras|ours)?)\b", re.IGNORECASE)
+_KINDS = (
+    (re.compile(r"\b(acci[oó]n|acciones|stocks?|shares?)\b", re.IGNORECASE), frozenset({"stock", "stocks"})),
+    (re.compile(r"\b(cripto\w*|crypto\w*)\b", re.IGNORECASE), frozenset({"crypto"})),
+    (re.compile(r"\b(etfs?)\b", re.IGNORECASE), frozenset({"etf", "etfs"})),
+)
+
+
+# "¿Cuáles son mis movimientos?", "muéstrame mis ingresos recientes": pide ver el historial, no un consejo.
+_HISTORY_REQUEST = re.compile(
+    r"\b(cu[aá]l(?:es)?|cu[aá]nto|qu[eé]|mu[eé]str\w*|mostrar\w*|ens[eé][nñ]\w*|dame|lista\w*|ver|resum\w*|"
+    r"what|which|how much|show|list|give|see|summar\w*)\b", re.IGNORECASE,
+)
+_HISTORY_SUBJECT = re.compile(
+    r"\b(movimientos?|historial|transacciones|ingresos (?:recientes|registrados|del mes)|[uú]ltimos (?:ingresos|gastos|retiros)|"
+    r"(?:gastos|retiros) recientes|"
+    r"transactions?|history|recent (?:income|expenses|spending|withdrawals))\b",
+    re.IGNORECASE,
+)
+_WANTS_ADVICE = re.compile(
+    r"\b(reduc\w*|ahorr\w*|puedo|podr[ií]a|debo|viable|alcanza|mejor\w*|por qu[eé]|demasiado|c[oó]mo|"
+    r"reduce|save|saving|can i|could|afford|improve|why|how (?:do|can|should)|too much)\b", re.IGNORECASE,
+)
+
+
+def asks_history(message: str) -> bool:
+    return bool(
+        _HISTORY_REQUEST.search(message)
+        and _HISTORY_SUBJECT.search(message)
+        and not _WANTS_ADVICE.search(message)
+        and not asks_opinion(message)
+    )
+
+
 def asks_investment_result(message: str) -> bool:
-    return bool(_ASKS_RESULT.search(message))
+    return bool(_ASKS_RESULT.search(message) or _ASKS_PORTFOLIO.search(message))
+
+
+def mentions_portfolio(message: str) -> bool:
+    return bool(_PORTFOLIO.search(message))
+
+
+def result_ranking(message: str) -> str | None:
+    """'best' / 'worst' si pregunta cuál subió o bajó más; None si pregunta en general."""
+    if _WORST.search(message):
+        return "worst"
+    return "best" if _BEST.search(message) else None
+
+
+def asks_today(message: str) -> bool:
+    return bool(_TODAY.search(message))
+
+
+def asked_kinds(message: str) -> frozenset[str]:
+    """Tipos de inversión que nombra el mensaje; vacío = todas."""
+    return frozenset().union(*(kinds for pattern, kinds in _KINDS if pattern.search(message)))
 
 
 def asks_opinion(message: str) -> bool:

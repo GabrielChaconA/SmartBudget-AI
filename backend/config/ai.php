@@ -11,9 +11,10 @@ return [
     // Límites del contexto financiero que se envía al modelo (FinancialContextBuilder).
     'context' => [
         'max_items' => 15,
-        'max_transactions' => 20,
-        'max_fund_movements' => 10,
-        'transactions_days' => 60,
+        'max_transactions' => 8,
+        'max_fund_movements' => 5,
+        'transactions_days' => 180,
+        'history_months' => 6,
         'average_months' => 3,
         'max_priced_investments' => 10,
     ],

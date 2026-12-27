@@ -108,26 +108,32 @@ class FinancialContextBuilder
      * Totales calculados sobre todos los movimientos, no solo sobre los que caben en el contexto.
      *
      * @param  Collection<int, array<string, mixed>>  $movements
-     * @return array<string, ?float>
+     * @return array<string, mixed>
      */
     private function cashFlow(User $user, Collection $movements): array
     {
         $months = config('ai.context.average_months');
+        $historyMonths = config('ai.context.history_months');
         $monthStart = now()->startOfMonth();
         $rows = DB::table('transactions')
             ->where('user_id', $user->id)
             ->whereIn('type', ['income', 'expense'])
-            ->where('date', '>=', $monthStart->copy()->subMonths($months))
+            ->where('date', '>=', $monthStart->copy()->subMonths($historyMonths - 1))
             ->where('date', '<=', now())
             ->get(['type', 'amount', 'date', 'description']);
 
         $sum = fn (Collection $items) => round((float) $items->sum(fn ($t) => (float) $t->amount), 2);
         $current = $rows->filter(fn ($t) => Carbon::parse($t->date)->gte($monthStart));
-        // Promedio solo de meses completos que tienen gastos registrados.
-        $previous = $rows->where('type', 'expense')
-            ->filter(fn ($t) => Carbon::parse($t->date)->lt($monthStart))
-            ->groupBy(fn ($t) => Carbon::parse($t->date)->format('Y-m'))
-            ->map($sum);
+        $month = fn ($item) => Carbon::parse(data_get($item, 'date'))->format('Y-m');
+        // Promedios solo de meses completos que tienen registros de ese tipo.
+        $averageFrom = $monthStart->copy()->subMonths($months);
+        $average = function (string $type) use ($rows, $averageFrom, $monthStart, $month, $sum) {
+            $totals = $rows->where('type', $type)
+                ->filter(fn ($t) => Carbon::parse($t->date)->between($averageFrom, $monthStart->copy()->subSecond()))
+                ->groupBy($month)->map($sum);
+
+            return $totals->isEmpty() ? null : round($totals->avg(), 2);
+        };
 
         $since = now()->subDays(30);
         $withdrawn = $sum($rows->filter(
@@ -139,9 +145,30 @@ class FinancialContextBuilder
         return [
             'month_income' => $sum($current->where('type', 'income')) ?: null,
             'month_expenses' => $sum($current->where('type', 'expense')) ?: null,
-            'average_month_expenses' => $previous->isEmpty() ? null : round($previous->avg(), 2),
+            'average_month_expenses' => $average('expense'),
+            'average_month_income' => $average('income'),
             'withdrawals_30d' => $withdrawn > 0 ? round($withdrawn, 2) : null,
+            'monthly_history' => $this->monthlyHistory($rows->groupBy($month), $movements->groupBy($month), $historyMonths),
         ];
+    }
+
+    /**
+     * Totales por mes, del más reciente al más antiguo; solo meses con movimientos.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function monthlyHistory(Collection $transactions, Collection $movements, int $months): array
+    {
+        $total = fn (?Collection $items, string $type) => round((float) collect($items)->where('type', $type)->sum(fn ($i) => (float) data_get($i, 'amount')), 2);
+
+        return $transactions->keys()->merge($movements->keys())->unique()->sortDesc()->take($months)
+            ->map(fn (string $month) => [
+                'month' => $month,
+                'income' => $total($transactions->get($month), 'income'),
+                'expenses' => $total($transactions->get($month), 'expense'),
+                'fund_deposits' => $total($movements->get($month), 'deposit'),
+                'fund_withdrawals' => $total($movements->get($month), 'withdrawal'),
+            ])->values()->all();
     }
 
     /** @return array<int, array<string, mixed>> */

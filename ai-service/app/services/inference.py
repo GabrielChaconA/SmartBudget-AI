@@ -4,7 +4,8 @@ todo llega en la petición (contexto armado por Laravel)."""
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from decimal import Decimal
 from typing import Any
 
 from app.config import Settings
@@ -20,7 +21,18 @@ from app.schemas.inference import (
 )
 from app.services.advice import FinancialAnalysis, analyze
 from app.services.exceptions import InvalidModelOutput
-from app.services.guards import asks_investment_result, asks_opinion, mentions_investing, violations, without_unit_counts
+from app.services.guards import (
+    asked_kinds,
+    asks_history,
+    asks_investment_result,
+    asks_opinion,
+    asks_today,
+    mentions_investing,
+    mentions_portfolio,
+    result_ranking,
+    violations,
+    without_unit_counts,
+)
 from app.services.market_reply import data_lines
 from app.services.ollama_client import OllamaClient
 from app.services.prompt_loader import PromptRegistry, money
@@ -78,24 +90,122 @@ def _investments_with_result(context: dict[str, Any], req: ChatRequest) -> list[
     return rows
 
 
-def _result_lines(req: ChatRequest, prompts: PromptRegistry, market: MarketData | None) -> list[str]:
-    """Ganancia o pérdida de las inversiones con precio actual (las mencionadas, si las hay)."""
+@dataclass(frozen=True)
+class _Result:
+    symbol: str
+    currency: str
+    pnl: Decimal
+    pct: Decimal | None
+    day_pct: Decimal | None
+    average: Decimal
+    current: Decimal
+
+
+RANKING_ITEMS = 3
+
+
+def _results(req: ChatRequest, market: MarketData | None) -> list[_Result]:
+    """Inversiones con precio actual: las mencionadas, o las del tipo por el que pregunta."""
     named = {q.symbol.upper() for q in market.quotes} if market else set()
-    lines = []
-    for inv in req.context.investments:
-        if inv.current_price is None or (named and inv.symbol.upper() not in named):
-            continue
-        cur = inv.currency or req.context.currency
-        pnl = (inv.current_price - inv.average_price) * inv.quantity
-        pct = abs(inv.current_price - inv.average_price) / inv.average_price * 100 if inv.average_price > 0 else None
-        lines.append(
-            prompts.text(
-                "chat", req.language, f"results.{'loss' if pnl < 0 else 'gain'}",
-                symbol=inv.symbol.upper(), amount=money(abs(pnl), cur),
-                pct=f"{pct:.1f}%" if pct is not None else "—",
-                average=money(inv.average_price, cur), current=money(inv.current_price, cur),
-            )
+    kinds = asked_kinds(req.message)
+    priced = [
+        inv for inv in req.context.investments
+        if inv.current_price is not None and (not named or inv.symbol.upper() in named)
+    ]
+    of_kind = [inv for inv in priced if (inv.type or "").lower() in kinds]
+    return [
+        _Result(
+            symbol=inv.symbol.upper(),
+            currency=inv.currency or req.context.currency,
+            pnl=(inv.current_price - inv.average_price) * inv.quantity,
+            pct=(inv.current_price - inv.average_price) / inv.average_price * 100 if inv.average_price > 0 else None,
+            day_pct=inv.day_change_pct,
+            average=inv.average_price,
+            current=inv.current_price,
         )
+        for inv in of_kind or priced
+    ]
+
+
+def _result_lines(req: ChatRequest, prompts: PromptRegistry, market: MarketData | None) -> list[str]:
+    """Ganancia o pérdida calculada; ordenada si pregunta cuál subió o bajó más."""
+
+    def text(key: str, **values: str) -> str:
+        return prompts.text("chat", req.language, f"results.{key}", **values)
+
+    results = _results(req, market)
+    ranking = result_ranking(req.message)
+    header: list[str] = []
+    if ranking and len(results) > 1:
+        today = asks_today(req.message)
+        ranked = [(r.day_pct if today else r.pct, r) for r in results]
+        ranked = [(value, r) for value, r in ranked if value is not None]
+        ranked.sort(key=lambda item: item[0], reverse=ranking == "best")
+        if ranked:
+            value, first = ranked[0]
+            period = text("period_today" if today else "period_total")
+            direction = "up" if value >= 0 else "down"
+            header = [text(f"{ranking}_{direction}", symbol=first.symbol, pct=f"{abs(value):.1f}%", period=period)]
+            results = [r for _, r in ranked[:RANKING_ITEMS]]
+    elif len(results) > 1:
+        totals: dict[str, Decimal] = {}
+        for r in results:
+            totals[r.currency] = totals.get(r.currency, Decimal(0)) + r.pnl
+        header = [
+            text(f"total_{'loss' if total < 0 else 'gain'}", amount=money(abs(total), cur), currency=cur)
+            for cur, total in totals.items()
+        ]
+
+    lines = []
+    for r in results:
+        line = text(
+            "loss" if r.pnl < 0 else "gain",
+            symbol=r.symbol, amount=money(abs(r.pnl), r.currency),
+            pct=f"{abs(r.pct):.1f}%" if r.pct is not None else "—",
+            average=money(r.average, r.currency), current=money(r.current, r.currency),
+        )
+        if r.day_pct is not None:
+            line += " " + text("day", pct=f"{r.day_pct:+.1f}%")
+        lines.append(line)
+    return header + lines
+
+
+HISTORY_MONTHS = 3
+HISTORY_ITEMS = 5
+
+
+def _history_lines(req: ChatRequest, prompts: PromptRegistry) -> list[str]:
+    """Resumen por mes y últimos movimientos, tal como están registrados."""
+    ctx = req.context
+
+    def text(key: str, **values: str) -> str:
+        return prompts.text("chat", req.language, f"history.{key}", **values)
+
+    items = [
+        (m.date.isoformat()[:10], text(m.type if m.type in ("income", "expense") else "other",
+                                       amount=money(m.amount, ctx.currency)), m.description)
+        for m in ctx.recent_transactions
+    ] + [
+        (m.date.isoformat()[:10], text(f"fund_{m.type}", amount=money(m.amount, ctx.currency)), m.fund)
+        for m in ctx.fund_movements
+    ]
+    if not items and not ctx.monthly_history:
+        return []
+
+    lines = []
+    for month in sorted(ctx.monthly_history, key=lambda m: m.month, reverse=True)[:HISTORY_MONTHS]:
+        lines.append(text(
+            "month", month=month.month,
+            income=money(month.income, ctx.currency), expenses=money(month.expenses, ctx.currency),
+            deposits=money(month.fund_deposits, ctx.currency), withdrawals=money(month.fund_withdrawals, ctx.currency),
+        ))
+    if not any(m.income for m in ctx.monthly_history) and not any(t.type == "income" for t in ctx.recent_transactions):
+        lines.append(text("no_income"))
+    if items:
+        lines.append(text("recent"))
+        # El orden por fecha es estable: dentro del mismo día se respeta el de Laravel.
+        for day, label, detail in sorted(items, key=lambda i: i[0], reverse=True)[:HISTORY_ITEMS]:
+            lines.append(f"{day}: {label}" + (f" ({detail})" if detail else ""))
     return lines
 
 
@@ -154,10 +264,19 @@ async def run_chat(
 
     # "¿Cuánto he perdido en mis acciones?": Laravel solo manda precio actual en estas preguntas.
     results = _result_lines(req, prompts, market)
-    if results and payment is None and asks_investment_result(req.message):
-        if wants_opinion:
-            results.append(prompts.text("chat", lang, "no_opinion"))
-        return template_reply(results, "investments")
+    if payment is None and asks_investment_result(req.message):
+        if results:
+            if asks_opinion(req.message):
+                results.append(prompts.text("chat", lang, "no_opinion"))
+            return template_reply(results, "investments")
+        if req.context.investments and mentions_portfolio(req.message):
+            # Hay inversiones pero ningún precio: se dice, en lugar de dejar que el modelo improvise.
+            return template_reply([prompts.text("chat", lang, "results.unavailable")], "investments")
+
+    # "¿Cuáles son mis movimientos recientes?": se listan los registros, sin modelo.
+    if payment is None and market is None and asks_history(req.message):
+        if lines := _history_lines(req, prompts):
+            return template_reply(lines, "general")
 
     # "Quiero pagar 8,000 de una TV" -> evaluación determinista del pago (IAL-05).
     if payment is not None and not mentions_investing(req.message):

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app.schemas.context import FinancialContext
 from app.services.advice import analyze
-from app.services.guards import asks_opinion, gives_asset_opinion, has_ungrounded_figures, violations
+from app.services.guards import asks_history, asks_opinion, gives_asset_opinion, has_ungrounded_figures, violations
 from tests.conftest import AUTH, FakeOllama, make_settings
 from tests.samples import CONTEXT, ollama_reply
 
@@ -184,7 +184,84 @@ def test_investment_result_is_calculated_without_model(client: TestClient, fake_
     assert fake_ollama.chat_bodies() == []
 
 
+PORTFOLIO = [
+    {"symbol": "AAPL", "type": "stocks", "quantity": 1, "average_price": 100, "current_price": 110, "day_change_pct": 3, "currency": "USD"},
+    {"symbol": "NVDA", "type": "stocks", "quantity": 1, "average_price": 100, "current_price": 150, "day_change_pct": -2, "currency": "USD"},
+    {"symbol": "BTC", "type": "crypto", "quantity": 1, "average_price": 100, "current_price": 300, "currency": "MXN"},
+    {"symbol": "XRP", "type": "crypto", "quantity": 1, "average_price": 100, "current_price": 40, "currency": "MXN"},
+]
+
+
+@pytest.mark.parametrize(
+    ("message", "first_line"),
+    [
+        ("muestrame mi accion que más creció", "La que más ha crecido desde que la registraste es NVDA: sube 50.0%."),
+        ("¿cuál de mis inversiones ha crecido más?", None),
+        ("¿Cuál es mi mejor inversión?", "La que más ha crecido desde que la registraste es BTC: sube 200.0%."),
+        ("¿Cuál de mis acciones fue la mejor hoy?", "La que más ha crecido hoy es AAPL: sube 3.0%."),
+        ("¿Qué cripto es la peor?", "La que más ha bajado desde que la registraste es XRP: baja 60.0%."),
+        ("como vez mi insvesriones?", "En tus inversiones en USD llevas una ganancia total de 60.00 USD."),
+        ("sí, por favor", "En tus inversiones en USD llevas una ganancia total de 60.00 USD."),
+    ],
+)
+def test_portfolio_questions_use_prices(client: TestClient, fake_ollama: FakeOllama, message: str, first_line: str | None):
+    body = ask(client, message, context={**CONTEXT, "investments": PORTFOLIO})
+
+    assert body["intent"] == "investments" and body["reply_source"] == "template"
+    if first_line:
+        assert body["reply"].splitlines()[0] == first_line
+    assert fake_ollama.chat_bodies() == []
+
+
+def test_portfolio_without_prices_says_so(client: TestClient, fake_ollama: FakeOllama):
+    unpriced = [{k: v for k, v in i.items() if k != "current_price"} for i in PORTFOLIO]
+
+    body = ask(client, "¿Cómo van mis inversiones?", context={**CONTEXT, "investments": unpriced})
+
+    assert "No pude consultar los precios" in body["reply"]
+    assert fake_ollama.chat_bodies() == []
+
+
+def test_monthly_history_reaches_the_prompt(client: TestClient, fake_ollama: FakeOllama):
+    fake_ollama.chat_handler = lambda r: ollama_reply({"reply": "En julio ingresaste 4,321.00 MXN.", "intent": "general"})
+    history = [{"month": "2026-07", "income": 4321, "expenses": 200, "fund_deposits": 50, "fund_withdrawals": 0}]
+
+    body = ask(client, "¿Cómo han cambiado mis ingresos?", context={**CONTEXT, "monthly_history": history})
+
+    assert body["reply_source"] == "model"
+    assert "- 2026-07: ingresos 4,321.00 MXN, gastos 200.00 MXN" in fake_ollama.chat_bodies()[0]["messages"][0]["content"]
+
+
 # --------------------------------------------------------------- análisis
+@pytest.mark.parametrize("message", [
+    "¿Cuáles son mis movimientos e ingresos recientes?", "¿Qué transacciones tengo?", "muéstrame mi historial",
+])
+def test_history_questions_list_records_without_model(client: TestClient, fake_ollama: FakeOllama, message: str):
+    context = {
+        "currency": "MXN",
+        "accounts": [{"name": "Cartera", "type": "cash", "balance": 500}],
+        "monthly_history": [{"month": "2026-07", "income": 0, "expenses": 240}],
+        "recent_transactions": [
+            {"date": "2026-07-20", "type": "expense", "amount": 240, "description": "Retiro de Dinero Libre"},
+        ],
+        "fund_movements": [{"date": "2026-07-21", "type": "deposit", "amount": 100, "fund": "Ahorro"}],
+    }
+    body = ask(client, message, context=context)
+
+    assert body["reply_source"] == "template" and fake_ollama.chat_bodies() == []
+    assert "2026-07: ingresos 0.00 MXN, gastos 240.00 MXN" in body["reply"]
+    assert "No tienes ingresos registrados" in body["reply"]
+    assert body["reply"].index("2026-07-21") < body["reply"].index("2026-07-20")
+
+
+@pytest.mark.parametrize("message", [
+    "¿Cómo puedo reducir mis gastos recientes?", "¿Qué debería hacer primero con mi dinero?",
+    "con mis ingresos recientes, ¿qué me recomiendas?",
+])
+def test_advice_questions_are_not_history(message: str):
+    assert not asks_history(message)
+
+
 def ctx(**data) -> FinancialContext:
     return FinancialContext.model_validate(data)
 

@@ -124,8 +124,6 @@ def test_inactive_subscriptions_are_ignored():
 @pytest.mark.parametrize(
     ("override", "missing"),
     [
-        ({"monthly_income": None}, "monthly_income"),
-        ({"monthly_income": 0}, "monthly_income"),
         ({"payday": None}, "payday"),
         ({"accounts": []}, "accounts"),
         ({"accounts": [{"name": "Tarjeta", "type": "credit", "balance": -100}]}, "accounts"),
@@ -137,6 +135,16 @@ def test_missing_required_data_is_reported_not_assumed(override, missing):
     assert missing in m.missing_required
     with pytest.raises(MissingDataError):
         evaluate(m)
+
+
+@pytest.mark.parametrize("income", [None, 0])
+def test_unknown_income_never_gets_an_unconditional_yes(income):
+    m = metrics_for(1000, monthly_income=income)
+
+    assert "monthly_income" in m.missing_optional and m.missing_required == ()
+    verdict, reasons = evaluate(m)
+    assert verdict is Verdict.PRECAUCION
+    assert "income_unknown" in [r.code for r in reasons]
 
 
 def test_missing_optional_data_is_reported():

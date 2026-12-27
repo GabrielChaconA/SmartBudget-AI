@@ -66,7 +66,33 @@ class FinancialContextBuilderTest extends TestCase
         $this->assertEquals(1500, $context['month_expenses']);
         $this->assertEquals(5000, $context['average_month_expenses']);
         $this->assertEquals(500, $context['withdrawals_30d']);
-        $this->assertCount(4, $context['recent_transactions']);
+        $this->assertCount(5, $context['recent_transactions']);
+    }
+
+    public function test_monthly_history_and_average_income(): void
+    {
+        $user = User::factory()->create();
+        $this->transaction($user, 'income', 9000, '2026-11-15');
+        $this->transaction($user, 'income', 7000, '2026-10-15');
+        $this->transaction($user, 'expense', 300, '2026-10-20');
+        $this->transaction($user, 'income', 100, '2026-07-05'); // en el historial, fuera del promedio
+        $this->transaction($user, 'income', 999, '2026-06-05'); // fuera de ambos
+
+        $context = $this->build($user);
+
+        $this->assertEquals(8000, $context['average_month_income']);
+        $this->assertSame(['2026-11', '2026-10', '2026-07'], array_column($context['monthly_history'], 'month'));
+        $this->assertEquals([7000, 300], [$context['monthly_history'][1]['income'], $context['monthly_history'][1]['expenses']]);
+    }
+
+    public function test_added_money_is_recorded_as_income(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/accounts/add-money', ['amount' => 1500])->assertOk();
+        $this->postJson('/api/accounts/add-money', ['amount' => -200])->assertOk();
+
+        $this->assertEquals([1500, 200], [$this->build($user)['month_income'], $this->build($user)['month_expenses']]);
     }
 
     public function test_fund_withdrawals_come_from_the_real_endpoint_history(): void

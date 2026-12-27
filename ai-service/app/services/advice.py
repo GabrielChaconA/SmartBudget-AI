@@ -60,7 +60,7 @@ def analyze(ctx: FinancialContext) -> FinancialAnalysis:
     )
     debt = _q(debt + (ctx.declared_debt or Decimal(0)))
 
-    income = ctx.monthly_income if ctx.monthly_income and ctx.monthly_income > 0 else None
+    income = ctx.known_income()
     expenses = ctx.average_month_expenses
     if expenses is None:
         expenses = ctx.month_expenses

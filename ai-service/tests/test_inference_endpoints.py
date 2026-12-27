@@ -37,7 +37,7 @@ def test_chat_success(client: TestClient, fake_ollama: FakeOllama):
     assert body["status"] == "ok"
     assert body["reply"] == CHAT_OK["reply"]
     assert body["intent"] == "spending"
-    assert body["prompt_version"] == "chat@2.0"
+    assert body["prompt_version"] == "chat@2.2"
     assert body["model"] == "qwen3:8b"
     assert body["usage"]["prompt_tokens"] == 900
 
