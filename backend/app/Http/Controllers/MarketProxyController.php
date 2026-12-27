@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Market\MarketGateway;
+use App\Services\Market\MarketNotConfigured;
 use App\Services\Market\MarketUnavailable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,8 @@ class MarketProxyController extends Controller
             return response()->json($gateway->get($provider, $path, $request->query()));
         } catch (InvalidArgumentException) {
             abort(404);
+        } catch (MarketNotConfigured) {
+            return response()->json(['message' => 'Market provider not configured'], 503);
         } catch (MarketUnavailable) {
             return response()->json(['message' => 'Market data unavailable'], 502);
         }
