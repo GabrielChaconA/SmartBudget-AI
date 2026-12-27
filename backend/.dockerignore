@@ -10,3 +10,8 @@ node_modules/
 vendor/
 storage/logs/*.log
 .phpunit.result.cache
+# RoadRunner y cachés: se generan al construir la imagen.
+rr
+.rr.yaml
+storage/framework/views/*.php
+bootstrap/cache/*.php
