@@ -97,6 +97,26 @@ El sistema adopta una arquitectura orientada a servicios (SOA) separando la capa
 
 Sigue estos pasos para desplegar el entorno de desarrollo local.
 
+### Opción rápida: todo con Docker
+Un solo [docker-compose.yml](docker-compose.yml) levanta frontend, API, tareas programadas, PostgreSQL y el asistente con Ollama.
+
+```bash
+cp .env.example .env                  # define DB_PASSWORD y AI_SERVICE_TOKEN
+cp backend/.env.example backend/.env  # si aún no existe
+docker compose build
+# Solo si APP_KEY está vacía: copia el resultado a backend/.env
+docker compose run --rm --no-deps backend php artisan key:generate --show
+docker compose up -d
+```
+
+- App: http://localhost:5173 · API: http://localhost:8000
+- La primera vez se descarga el modelo (varios GB). Progreso: `docker compose logs -f ollama-pull`.
+- Usa su propia base de datos, que empieza vacía. Datos de prueba opcionales, antes de registrar usuarios:
+  `docker compose exec -T db psql -U smartbudget smartbudget < backend/seed.sql`
+- `docker compose down` detiene todo; con `-v` **borra también la base de datos**.
+
+Para desarrollar con recarga en vivo, sigue los pasos manuales:
+
 ### Prerrequisitos
 - Docker & Docker Compose
 - Node.js (v18+)

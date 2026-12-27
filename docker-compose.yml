@@ -1,0 +1,141 @@
+# Todo SmartBudget en un solo comando:
+#   docker compose up -d --build
+# Con GPU NVIDIA:
+#   docker compose -f docker-compose.yml -f ai-service/docker-compose.gpu.yml up -d --build
+#
+# Requiere .env (copia de .env.example) y backend/.env (copia de backend/.env.example).
+# Solo se publican el frontend y la API, y solo en localhost.
+name: smartbudget-app
+
+x-backend: &backend
+  image: smartbudget-backend
+  env_file: backend/.env
+  restart: unless-stopped
+
+# Tienen prioridad sobre backend/.env
+x-backend-env: &backend-env
+  APP_URL: http://localhost:${BACKEND_PORT:-8000}
+  FRONTEND_URL: http://localhost:${FRONTEND_PORT:-5173}
+  GOOGLE_REDIRECT_URI: http://localhost:${BACKEND_PORT:-8000}/api/auth/google/callback
+  LOG_CHANNEL: stderr
+  DB_CONNECTION: pgsql
+  DB_URL: ""
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: smartbudget
+  DB_USERNAME: smartbudget
+  DB_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: sync
+  AI_SERVICE_URL: http://ai-service:8000
+  AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?define AI_SERVICE_TOKEN en .env}
+
+services:
+  frontend:
+    build:
+      context: frontend
+      args:
+        # Vite la incrusta al compilar: si cambias BACKEND_PORT, usa --build.
+        VITE_API_URL: http://localhost:${BACKEND_PORT:-8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Al arrancar ejecuta las migraciones pendientes (backend/start.sh).
+  backend:
+    <<: *backend
+    build: backend
+    environment:
+      <<: *backend-env
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Tareas programadas: alertas de inversión y limpieza de tokens.
+  scheduler:
+    <<: *backend
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: smartbudget
+      POSTGRES_USER: smartbudget
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Solo se ejecuta la primera vez, con el volumen vacío.
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      # Por TCP: durante la inicialización PostgreSQL solo escucha en el socket local.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "smartbudget", "-d", "smartbudget"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  ai-service:
+    build: ai-service
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      AI_ALLOWED_MODELS: ${AI_ALLOWED_MODELS:-}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?define AI_SERVICE_TOKEN en .env}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # Descarga los modelos y termina. El resto de la app funciona mientras tanto.
+  ollama-pull:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      AI_ALLOWED_MODELS: ${AI_ALLOWED_MODELS:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for m in $$OLLAMA_MODEL $$(echo "$$AI_ALLOWED_MODELS" | tr ',' ' '); do
+          echo "==> ollama pull $$m"
+          ollama pull "$$m"
+        done
+    restart: "no"
+
+volumes:
+  db-data:
+  ollama-models:

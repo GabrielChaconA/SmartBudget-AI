@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS reminders CASCADE;
 DROP TABLE IF EXISTS investment_prices CASCADE;
 DROP TABLE IF EXISTS investments CASCADE;
 DROP TABLE IF EXISTS subscriptions CASCADE;
+DROP TABLE IF EXISTS subscription_catalog CASCADE;
 DROP TABLE IF EXISTS goals CASCADE;
 DROP TABLE IF EXISTS budgets CASCADE;
 DROP TABLE IF EXISTS transactions CASCADE;
@@ -67,7 +68,7 @@ CREATE TABLE accounts (
     balance DECIMAL(15,2) DEFAULT 0,
     color VARCHAR(20) NULL,
     icon VARCHAR(100) NULL,
-    type VARCHAR(50) NOT NULL, -- 'bank', 'credit', 'cash', etc.
+    type VARCHAR(50) NOT NULL DEFAULT 'cash', -- 'bank', 'credit', 'cash', etc.
     currency VARCHAR(10) DEFAULT 'MXN',
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
@@ -90,6 +91,7 @@ CREATE TABLE fund_allocations (
     id SERIAL PRIMARY KEY,
     fund_id INT REFERENCES funds(id) ON DELETE CASCADE,
     category_id INT REFERENCES categories(id) ON DELETE CASCADE,
+    amount DECIMAL(15,2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
 );
@@ -145,6 +147,12 @@ CREATE TABLE subscriptions (
     account_id INT REFERENCES accounts(id) ON DELETE SET NULL,
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL
+);
+
+-- Subscription Catalog Table (name suggestions when adding a subscription)
+CREATE TABLE subscription_catalog (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL
 );
 
 -- Investments Table
