@@ -4,6 +4,7 @@ export default {
     analytics: 'Analíticas',
     investments: 'Inversiones',
     memberships: 'Suscripciones',
+    assistant: 'Asistente',
     profile: 'Perfil',
     support: 'Soporte',
   },
@@ -160,13 +161,6 @@ export default {
     send: 'Enviar',
   },
 
-  chat: {
-    title: 'Asistente IA',
-    placeholder: 'Pregúntame lo que sea sobre tus finanzas...',
-    send: 'Enviar',
-    thinking: 'Pensando...',
-  },
-
   common: {
     loading: 'Cargando...',
     error: 'Ocurrió un error.',
@@ -231,5 +225,44 @@ export default {
     change: 'Cambio',
     price: 'Precio',
     volume: 'Volumen',
+  },
+
+  chat: {
+    title: 'Asistente financiero',
+    subtitle: 'Consejos con tus datos reales, procesados en un modelo local.',
+    welcome: 'Hola. Puedo revisar tus gastos, cajas, deudas e inversiones, y decirte si un gasto o una inversión cabe en tus finanzas. También consulto precios de activos y marcadores, solo como dato.',
+    placeholder: 'Pregunta sobre tus gastos, deudas o inversiones…',
+    send: 'Enviar mensaje',
+    thinking: 'El asistente está escribiendo',
+    disclaimer: 'El asistente puede equivocarse y no es asesoría financiera profesional. La decisión es tuya.',
+    newChat: 'Nuevo chat',
+    history: 'Conversaciones',
+    noHistory: 'Aún no tienes conversaciones.',
+    delete: 'Eliminar conversación',
+    deleteConfirm: '¿Eliminar esta conversación? No se puede recuperar.',
+    settings: 'Ajustes del asistente',
+    starters: {
+      debt: '¿Qué debería hacer primero con mi dinero?',
+      invest: '¿Puedo invertir 2,000 pesos este mes?',
+      spending: '¿En qué estoy gastando más?',
+      price: '¿A cuánto está Bitcoin?',
+    },
+    form: {
+      enabled: 'Permitir que el asistente use mis datos financieros',
+      enabledHint: 'Tus datos van solo al modelo local. Para consultar precios se envía a internet únicamente el símbolo del activo o la liga.',
+      income: 'Ingreso mensual',
+      payday: 'Día de pago',
+      debt: 'Deuda pendiente total',
+      save: 'Guardar',
+      cancel: 'Cancelar',
+    },
+    disabled: 'El asistente está desactivado. Actívalo en los ajustes para conversar.',
+    errors: {
+      unavailable: 'El asistente no está disponible. Revisa que el servicio de IA esté encendido e intenta de nuevo.',
+      busy: 'Demasiados mensajes seguidos. Espera un momento e intenta de nuevo.',
+      load: 'No se pudo cargar la información. Intenta de nuevo.',
+      save: 'No se pudieron guardar los ajustes. Revisa los valores.',
+      generic: 'No se pudo enviar el mensaje. Intenta de nuevo.',
+    },
   },
 }

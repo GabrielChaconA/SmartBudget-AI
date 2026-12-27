@@ -1,10 +1,7 @@
 import axios from 'axios'
 
-const API_KEY = import.meta.env.VITE_FMP_API_KEY
-const BASE_URL = '/fmp-api/api/v3'
-
-const api = axios.create({ baseURL: '' })
-delete api.defaults.headers.common['Authorization']
+// Las llaves viven en el backend (config/market.php): aquí solo se usa el proxy autenticado.
+const BASE_URL = '/api/market/fmp'
 
 export interface FMPProfile {
   symbol: string;
@@ -27,11 +24,7 @@ import { finnhubService } from './finnhub'
 export const fmpService = {
   async getProfile(symbol: string): Promise<FMPProfile | null> {
     try {
-      const response = await api.get(`${BASE_URL}/profile/${symbol}`, {
-        params: {
-          apikey: API_KEY
-        }
-      })
+      const response = await axios.get(`${BASE_URL}/profile/${encodeURIComponent(symbol)}`)
       if (response.data && response.data.length > 0) {
         return response.data[0]
       }

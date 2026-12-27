@@ -4,6 +4,7 @@ export default {
     analytics: 'Analytics',
     investments: 'Investments',
     memberships: 'Memberships',
+    assistant: 'Assistant',
     profile: 'Profile',
     support: 'Support',
   },
@@ -160,13 +161,6 @@ export default {
     send: 'Send',
   },
 
-  chat: {
-    title: 'AI Assistant',
-    placeholder: 'Ask me anything about your finances...',
-    send: 'Send',
-    thinking: 'Thinking...',
-  },
-
   common: {
     loading: 'Loading...',
     error: 'An error occurred.',
@@ -231,5 +225,44 @@ export default {
     change: 'Change',
     price: 'Price',
     volume: 'Volume',
+  },
+
+  chat: {
+    title: 'Financial assistant',
+    subtitle: 'Advice from your real data, processed by a local model.',
+    welcome: 'Hi. I can review your spending, funds, debts and investments, and tell you whether an expense or investment fits your finances. I also look up asset prices and scores, as data only.',
+    placeholder: 'Ask about your spending, debts or investments…',
+    send: 'Send message',
+    thinking: 'The assistant is typing',
+    disclaimer: 'The assistant can make mistakes and is not professional financial advice. The decision is yours.',
+    newChat: 'New chat',
+    history: 'Conversations',
+    noHistory: 'You have no conversations yet.',
+    delete: 'Delete conversation',
+    deleteConfirm: 'Delete this conversation? It cannot be recovered.',
+    settings: 'Assistant settings',
+    starters: {
+      debt: 'What should I do first with my money?',
+      invest: 'Can I invest 2,000 pesos this month?',
+      spending: 'What am I spending the most on?',
+      price: 'What is the price of Bitcoin?',
+    },
+    form: {
+      enabled: 'Let the assistant use my financial data',
+      enabledHint: 'Your data only goes to the local model. To look up prices, only the asset symbol or league is sent to the internet.',
+      income: 'Monthly income',
+      payday: 'Payday',
+      debt: 'Total outstanding debt',
+      save: 'Save',
+      cancel: 'Cancel',
+    },
+    disabled: 'The assistant is off. Turn it on in settings to chat.',
+    errors: {
+      unavailable: 'The assistant is unavailable. Check that the AI service is running and try again.',
+      busy: 'Too many messages in a row. Wait a moment and try again.',
+      load: 'The information could not be loaded. Try again.',
+      save: 'Settings could not be saved. Check the values.',
+      generic: 'The message could not be sent. Try again.',
+    },
   },
 }

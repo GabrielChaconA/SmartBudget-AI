@@ -1,7 +1,9 @@
 """Configuración del servicio, leída de variables de entorno (o de ai-service/.env)."""
 
 from functools import lru_cache
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 SERVICE_ROOT = Path(__file__).resolve().parent.parent
 
 MIN_TOKEN_LENGTH = 16
+LOCAL_SUFFIXES = (".local", ".internal", ".localhost", ".test")
 
 
 def normalize_model_name(name: str) -> str:
@@ -46,15 +49,39 @@ class Settings(BaseSettings):
 
     # --- Comportamiento -----------------------------------------------------
     ai_max_history_messages: int = Field(12, ge=0, le=50)
-    ai_docs_enabled: bool = True
+    ai_docs_enabled: bool = False
     prompts_dir: Path = SERVICE_ROOT / "prompts"
     log_level: str = "INFO"
+
+    @field_validator("ollama_host")
+    @classmethod
+    def _ollama_must_be_local(cls, value: str) -> str:
+        """Los datos financieros no salen de la red local: se rechaza un Ollama remoto."""
+        host = (urlsplit(value).hostname or "").lower()
+        try:
+            address = ip_address(host)
+            local = address.is_private or address.is_loopback
+        except ValueError:
+            local = bool(host) and ("." not in host or host.endswith(LOCAL_SUFFIXES))
+        if not local:
+            raise ValueError("OLLAMA_HOST debe apuntar a esta máquina o a la red privada")
+        return value
+
+    @field_validator("ollama_model", "ai_allowed_models")
+    @classmethod
+    def _no_cloud_models(cls, value: str) -> str:
+        """Ollama ejecuta los modelos ``*cloud`` en servidores externos."""
+        if any(name.strip().lower().endswith("cloud") for name in value.split(",")):
+            raise ValueError("No se permiten modelos en la nube de Ollama: los datos deben quedarse en local")
+        return value
 
     @field_validator("ai_service_token")
     @classmethod
     def _token_not_trivial(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value().strip()) < MIN_TOKEN_LENGTH:
             raise ValueError(f"AI_SERVICE_TOKEN debe tener al menos {MIN_TOKEN_LENGTH} caracteres")
+        if value.get_secret_value().startswith("change-me"):
+            raise ValueError("AI_SERVICE_TOKEN sigue con el valor de ejemplo: genera uno aleatorio")
         return value
 
     @property

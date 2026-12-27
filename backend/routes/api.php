@@ -3,7 +3,11 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Ai\AiChatController;
+use App\Http\Controllers\Ai\AiSettingsController;
+use App\Http\Controllers\MarketProxyController;
 use App\Http\Controllers\ProfileController;
+use App\Services\Finance\FinancialContextBuilder;
 
 // Límite de intentos definido en App\Providers\SecurityServiceProvider (SEC-03 / V-06).
 Route::middleware('throttle:auth')->group(function () {
@@ -19,37 +23,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/user/profile', [ProfileController::class, 'update']);
     Route::post('/user/avatar', [ProfileController::class, 'uploadAvatar']);
-    Route::get('/user', function (Request $request) {
-        $user = $request->user();
-        $settings = \Illuminate\Support\Facades\DB::table('settings')->where('user_id', $user->id)->first();
-        $accounts = \Illuminate\Support\Facades\DB::table('accounts')->where('user_id', $user->id)->get();
-        $goals = \Illuminate\Support\Facades\DB::table('goals')->where('user_id', $user->id)->get();
-        $subscriptions = \Illuminate\Support\Facades\DB::table('subscriptions')->where('user_id', $user->id)->get();
-        $investments = \Illuminate\Support\Facades\DB::table('investments')->where('user_id', $user->id)->get();
+    Route::get('/user', function (Request $request, FinancialContextBuilder $finance) {
+        $records = $finance->records($request->user());
 
-        $funds = \Illuminate\Support\Facades\DB::table('funds')->where('user_id', $user->id)->get();
-        $fundIds = $funds->pluck('id')->toArray();
-        $allocations = \Illuminate\Support\Facades\DB::table('fund_allocations')
-            ->join('categories', 'fund_allocations.category_id', '=', 'categories.id')
-            ->select('fund_allocations.*', 'categories.name as category_name', 'categories.icon as category_icon')
-            ->whereIn('fund_allocations.fund_id', $fundIds)
-            ->get();
-
-        foreach ($funds as $fund) {
-            $fund->allocations = $allocations->where('fund_id', $fund->id)->values()->toArray();
-        }
-
-        $userData = $user->toArray();
-        if ($settings) {
+        $userData = $request->user()->toArray();
+        if ($settings = $records['settings']) {
             $userData['currency'] = $settings->currency;
             $userData['monthlyIncome'] = $settings->monthly_income;
         }
-        $userData['accounts'] = $accounts;
-        $userData['goals'] = $goals;
-        $userData['funds'] = $funds;
-        $userData['subscriptions'] = $subscriptions;
-        $userData['investments'] = $investments;
-        return $userData;
+        unset($records['settings']);
+
+        return $userData + $records;
     });
 
     Route::post('/accounts/add-money', function (Request $request) {
@@ -313,6 +297,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/investments/{id}', [\App\Http\Controllers\InvestmentController::class, 'destroy']);
     
     Route::post('/investment-alerts', [\App\Http\Controllers\InvestmentAlertController::class, 'store']);
+
+    // Asistente de IA (SBI-9). Límites en SecurityServiceProvider.
+    Route::prefix('ai')->group(function () {
+        Route::get('/settings', [AiSettingsController::class, 'show']);
+        Route::put('/settings', [AiSettingsController::class, 'update']);
+        Route::post('/chat', [AiChatController::class, 'store'])->middleware('throttle:ai-chat');
+        Route::get('/conversations', [AiChatController::class, 'index']);
+        Route::get('/conversations/{id}', [AiChatController::class, 'show'])->whereNumber('id');
+        Route::delete('/conversations/{id}', [AiChatController::class, 'destroy'])->whereNumber('id');
+    });
+
+    // Datos de mercado sin exponer llaves (SEC-01 / V-04). Lista permitida: config/market.php.
+    Route::get('/market/{provider}/{path}', MarketProxyController::class)
+        ->where('path', '.+')
+        ->middleware('throttle:market');
 
     // Sports Logo Server Cache (compartida entre usuarios)
     Route::get('/sports/logos', function () {

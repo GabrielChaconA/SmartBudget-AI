@@ -1,9 +1,12 @@
 # Conversación general del asistente (POST /v1/chat).
 # Sube "version" cada vez que cambie cualquier pieza de esta tarea
 # (plantilla, schema, ejemplos o las partes de system/ que usa).
+#
+# market.*  -> respuestas de datos (sin modelo, market_reply.py).
+# advice.*  -> consejo determinista: se usa si el texto del modelo no pasa los filtros.
 name: chat
-version: "1.0"
-system: [persona, guardrails]
+version: "2.0"
+system: [persona, guardrails, advisor_rules]
 instructions_in: system
 context: financial_context
 output: chat_reply
@@ -16,7 +19,95 @@ texts:
     insufficient_data: >-
       Todavía no tengo suficientes datos de tus finanzas para responderte con precisión.
       Registra tu ingreso mensual, tus cuentas o algunos movimientos y vuelve a preguntarme.
+    retry: >-
+      Tu respuesta anterior se descartó porque usó cifras que no están en el contexto, opinó sobre un
+      activo concreto o afirmó haber movido dinero. Respóndele de nuevo al usuario usando solo cifras que
+      aparezcan literalmente en el contexto, o ninguna cifra.
+    no_opinion: >-
+      Solo puedo darte los datos: no opino si conviene comprar, vender o apostar, ni hago pronósticos.
+      Si quieres, reviso si una inversión cabe en tus finanzas.
+    invest_scope: "Esto solo evalúa tus finanzas, no si el activo es una buena inversión. La decisión es tuya."
+    market:
+      price: "{asset} ({symbol}) cotiza en {price}"
+      up: "sube {pct} {period}"
+      down: "baja {pct} {period}"
+      flat: "sin cambio {period}"
+      period_day: hoy
+      period_24h: en 24 horas
+      range: "rango del día {low} a {high}"
+      previous_close: "cierre anterior {price}"
+      final: "{league}: {home} {home_score}, {away} {away_score}. Finalizado."
+      live: "{league}: {home} {home_score}, {away} {away_score}. En juego."
+      scheduled: "{league}: {home} contra {away}, programado para {when}."
+      unavailable: "No encontré datos disponibles de: {items}."
+    results:
+      loss: "{symbol}: llevas una pérdida de {amount} ({pct}). Precio promedio {average}, precio actual {current}."
+      gain: "{symbol}: llevas una ganancia de {amount} ({pct}). Precio promedio {average}, precio actual {current}."
+    advice:
+      invest_fits: "Si apartas {amount}, te quedarían {free_after} de dinero libre."
+      invest_exceeds: "{amount} es más que tu dinero libre, que es de {free_money}."
+      signals:
+        overcommitted: "Tus cajas suman más que el saldo de tus cuentas."
+        spending_over_income: "Gastas en promedio {expenses} al mes, más que tu ingreso de {income}."
+        has_debt: "Tienes una deuda pendiente de {debt}."
+        high_withdrawals: "Entre cajas y dinero libre retiraste {withdrawals} en los últimos 30 días, una parte alta de tu ingreso."
+        low_emergency_fund: "Tu saldo cubre {months} meses de gastos; lo sugerido son 3 meses ({target})."
+      priority:
+        balance: "Primero conviene equilibrar tu mes: reduce gastos o retiros antes de asumir una inversión o un gasto fuerte."
+        debt: "Primero conviene reducir tu deuda antes de invertir o hacer un gasto fuerte, sobre todo si cobra intereses."
+        emergency: "Primero conviene completar tu fondo de emergencia; después puedes destinar una parte a invertir."
+        ready: "Tus números dan margen: puedes destinar una parte de tu excedente mensual a invertir, de forma diversificada y a un plazo que te acomode."
+        missing: "Para aconsejarte mejor me falta: {missing}. Puedes completarlo en los ajustes del asistente."
+      missing:
+        monthly_income: tu ingreso mensual
+        accounts: el saldo de tus cuentas
+        expenses: tus gastos registrados
+      disclaimer: "Es solo una sugerencia con tus datos: la decisión es tuya."
   en:
     insufficient_data: >-
       I don't have enough data about your finances yet to answer accurately.
       Add your monthly income, your accounts or some transactions and ask me again.
+    retry: >-
+      Your previous answer was discarded because it used figures that are not in the context, gave an
+      opinion on a specific asset or claimed to have moved money. Answer the user again using only figures
+      that appear literally in the context, or no figures at all.
+    no_opinion: >-
+      I can only give you the data: I don't say whether to buy, sell or bet, and I don't make forecasts.
+      If you want, I can check whether an investment fits your finances.
+    invest_scope: "This only evaluates your finances, not whether the asset is a good investment. The decision is yours."
+    market:
+      price: "{asset} ({symbol}) trades at {price}"
+      up: "up {pct} {period}"
+      down: "down {pct} {period}"
+      flat: "unchanged {period}"
+      period_day: today
+      period_24h: in 24 hours
+      range: "day range {low} to {high}"
+      previous_close: "previous close {price}"
+      final: "{league}: {home} {home_score}, {away} {away_score}. Final."
+      live: "{league}: {home} {home_score}, {away} {away_score}. In play."
+      scheduled: "{league}: {home} vs {away}, scheduled for {when}."
+      unavailable: "I found no data available for: {items}."
+    results:
+      loss: "{symbol}: you are down {amount} ({pct}). Average price {average}, current price {current}."
+      gain: "{symbol}: you are up {amount} ({pct}). Average price {average}, current price {current}."
+    advice:
+      invest_fits: "If you set aside {amount}, you would have {free_after} of free money left."
+      invest_exceeds: "{amount} is more than your free money, which is {free_money}."
+      signals:
+        overcommitted: "Your funds add up to more than your account balance."
+        spending_over_income: "You spend {expenses} a month on average, more than your {income} income."
+        has_debt: "You have {debt} of outstanding debt."
+        high_withdrawals: "Between funds and free money you withdrew {withdrawals} in the last 30 days, a high share of your income."
+        low_emergency_fund: "Your balance covers {months} months of expenses; 3 months ({target}) is suggested."
+      priority:
+        balance: "First, balance your month: cut spending or withdrawals before taking on an investment or a large expense."
+        debt: "First, reduce your debt before investing or making a large expense, especially if it charges interest."
+        emergency: "First, complete your emergency fund; after that you can put a part towards investing."
+        ready: "Your numbers leave room: you can put part of your monthly surplus towards investing, diversified and over a horizon that suits you."
+        missing: "To advise you better I'm missing: {missing}. You can complete it in the assistant settings."
+      missing:
+        monthly_income: your monthly income
+        accounts: your account balances
+        expenses: your recorded expenses
+      disclaimer: "This is only a suggestion based on your data: the decision is yours."

@@ -7,7 +7,8 @@ Definiciones:
 - commitments_before_payday: suscripciones activas con next_billing_date entre hoy y
   el próximo payday (inclusive: un cargo el mismo día de pago puede llegar antes que
   el sueldo).
-- free_money = liquid_balance - commitments_before_payday.
+- free_money = liquid_balance - dinero apartado en cajas - commitments_before_payday
+  (el saldo de las cuentas ya incluye el dinero de las cajas).
 - pct_of_monthly_income = amount / monthly_income * 100.
 - budget_*: suma de presupuestos del mes (amount) y de lo gastado (spent).
 - goals_monthly_need: lo que las metas activas con fecha límite necesitan por mes
@@ -126,8 +127,9 @@ def compute_metrics(
         commitments.sort(key=lambda c: c.date)
         commitments_total = money(sum((c.amount for c in commitments), Decimal(0)))
 
+    reserved = sum((f.balance for f in ctx.funds), Decimal(0))
     free_money = (
-        money(liquid_balance - commitments_total)
+        money(liquid_balance - reserved - commitments_total)
         if liquid_balance is not None and commitments_total is not None
         else None
     )

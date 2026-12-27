@@ -1,10 +1,9 @@
 import axios from 'axios'
 
-const API_KEY = import.meta.env.VITE_BINANCE_API_KEY
 const BASE_URL = 'https://api.binance.com/api/v3'
 
 const api = axios.create()
-// Do not attach X-MBX-APIKEY for public endpoints to avoid CORS preflight failures
+// Endpoints públicos: no necesitan llave ni deben recibir el token de la app
 delete api.defaults.headers.common['Authorization']
 
 export interface BinanceTicker {

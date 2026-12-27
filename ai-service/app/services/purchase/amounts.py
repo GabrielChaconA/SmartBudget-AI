@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 _VERB = re.compile(
-    r"\b(pagar|pagarle|comprar|comprarme|gastar|gastarme|adquirir|me alcanza|alcanzar[ií]a|"
-    r"permitirme|pay|buy|purchase|spend|afford)\b",
+    r"\b(pagar|pagarle|comprar|comprarme|gastar|gastarme|adquirir|invertir|invertirle|invierto|me alcanza|alcanzar[ií]a|"
+    r"permitirme|pay|buy|purchase|spend|afford|invest)\b",
     re.IGNORECASE,
 )
 

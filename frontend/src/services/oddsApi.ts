@@ -1,10 +1,7 @@
 import axios from 'axios'
 
-const API_KEY = import.meta.env.VITE_ODDS_API_KEY
-const BASE_URL = '/odds-api/v4/sports'
-
-const api = axios.create({ baseURL: '' })
-delete api.defaults.headers.common['Authorization']
+// Las llaves viven en el backend (config/market.php): aquí solo se usa el proxy autenticado.
+const BASE_URL = '/api/market/odds/sports'
 
 export interface OddsEvent {
   id: string;
@@ -47,9 +44,8 @@ export const TOP_SPORTS: SportConfig[] = [
 export const oddsApiService = {
   async getUpcomingOdds(sport: string = 'upcoming', limit: number = 5): Promise<OddsEvent[]> {
     try {
-      const response = await api.get(`${BASE_URL}/${sport}/odds/`, {
+      const response = await axios.get(`${BASE_URL}/${sport}/odds`, {
         params: {
-          apiKey: API_KEY,
           regions: 'us',
           markets: 'h2h',
           oddsFormat: 'decimal'

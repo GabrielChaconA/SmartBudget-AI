@@ -39,10 +39,11 @@ código. Las pruebas de validación están en
 - La migración de contraseñas corre sola con `php artisan migrate --force` (`start.sh`).
 
 ## Pendiente (fuera de este cambio)
-- **V-04:** rotar las llaves `VITE_*` ya expuestas (acción manual inmediata) y crear la historia del
-  proxy en el backend.
+- **V-04:** rotar las llaves `VITE_*` ya expuestas (acción manual inmediata). El proxy en el backend
+  se implementó en [SEC-04](SEC-04-asistente-financiero.md).
 - **V-05 (b):** sesión con cookie `HttpOnly` en lugar de `localStorage` (historia propia).
 - **V-10:** eliminar en Cloudinary el *upload preset* que estaba en `test-cloud.js` (sigue en el
   historial de git).
-- **V-11:** `npm audit fix` y `composer audit` en CI (SBI-31).
+- **V-11:** `npm audit fix` aplicado en [SEC-04](SEC-04-asistente-financiero.md); falta
+  `composer audit` en CI (SBI-31).
 - **V-16:** Policies/FormRequests en la reorganización del backend.

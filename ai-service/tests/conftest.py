@@ -30,6 +30,7 @@ def make_settings(**overrides: Any) -> Settings:
         "ollama_timeout_seconds": 2,
         "ollama_retry_backoff_seconds": 0,
         "log_level": "INFO",
+        "ai_docs_enabled": True,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]

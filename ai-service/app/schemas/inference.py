@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.common import Usage
 from app.schemas.context import FinancialContext, Language
+from app.schemas.market import MarketData
 from app.schemas.purchase import PurchaseCheckResponse
 
 ChatIntent = Literal[
@@ -15,6 +16,7 @@ ChatIntent = Literal[
     "subscriptions",
     "goals",
     "investments",
+    "advice",
     "purchase_check",
     "out_of_scope",
 ]
@@ -38,6 +40,9 @@ class ChatRequest(BaseModel):
     )
     message: str = Field(min_length=1, max_length=2000)
     language: Language = "es"
+    market: MarketData | None = Field(
+        None, description="Cifras de mercado o marcadores que Laravel consultó para este mensaje"
+    )
 
 
 class ChatModelOutput(BaseModel):
@@ -50,8 +55,11 @@ class ChatModelOutput(BaseModel):
 class ChatResponse(BaseModel):
     status: Literal["ok", "insufficient_data"]
     reply: str
-    intent: ChatIntent | Literal["insufficient_data"]
-    prompt_version: str = Field(examples=["chat@1.0"])
+    intent: ChatIntent | Literal["insufficient_data", "market_data"]
+    reply_source: Literal["model", "template"] = Field(
+        "model", description="template: respuesta fija (datos, falta de información o texto del modelo rechazado)"
+    )
+    prompt_version: str = Field(examples=["chat@2.0"])
     model: str | None = Field(None, description="null si no se llamó al modelo")
     usage: Usage | None = None
     purchase: PurchaseCheckResponse | None = Field(

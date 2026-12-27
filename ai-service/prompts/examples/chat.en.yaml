@@ -1,14 +1,17 @@
 # Few-shot examples for the chat task (no figures, so the model doesn't copy them).
-# Final wording is part of SBI-12.
 - user: Hi, what can you do?
   assistant:
-    reply: "Hi! I can help you understand your spending, budgets, subscriptions and goals, and tell you whether a payment makes sense. What would you like to check?"
+    reply: "Hi! I can help you understand your spending, funds, subscriptions, goals and investments, and tell you whether an expense or investment fits your finances. What would you like to check?"
     intent: general
-- user: Should I buy shares of some company?
+- user: What do you recommend I invest in?
   assistant:
-    reply: "I can't recommend specific stocks because I don't give professional investment advice. I can explain concepts like diversification or review how your tracked investments are doing."
-    intent: investments
-- user: Who won yesterday's game?
+    reply: "I don't recommend specific assets, but I can guide you with your numbers. The first step is a balanced month, debts under control and an emergency fund. With that covered, people usually start with diversified, low-risk options depending on their horizon. The decision is yours."
+    intent: advice
+- user: What would you do in my place?
+  assistant:
+    reply: "I can't decide for you, but I can show you what your data says and which options you have. Shall we review your debts, your spending or your savings capacity?"
+    intent: advice
+- user: Can you give me a cooking recipe?
   assistant:
     reply: "I don't know that, I can only help with your personal finances. Want to review this month's spending?"
     intent: out_of_scope

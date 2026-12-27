@@ -20,6 +20,8 @@ use stdClass;
  */
 class AiServiceClient
 {
+    private const MIN_TOKEN_LENGTH = 16;
+
     public function __construct(
         private readonly AiSettingsRepository $settings,
         private readonly string $baseUrl,
@@ -31,15 +33,17 @@ class AiServiceClient
     /**
      * @param  array<string, mixed>  $context  Contexto de FinancialContextBuilder (SBI-10)
      * @param  array<int, array{role: string, content: string}>  $history
+     * @param  array<string, mixed>|null  $market  Cifras de MarketDataService para este mensaje
      * @return array{status: string, reply: string, intent: string, prompt_version: string, model: ?string, purchase?: ?array}
      */
-    public function chat(User|int $user, array $context, array $history, string $message, string $language = 'es'): array
+    public function chat(User|int $user, array $context, array $history, string $message, string $language = 'es', ?array $market = null): array
     {
         return $this->post($user, '/v1/chat', [
             'context' => $this->object($context),
             'history' => array_values($history),
             'message' => $message,
             'language' => $language,
+            'market' => $market,
         ]);
     }
 
@@ -85,6 +89,11 @@ class AiServiceClient
         if (! $this->settings->aiEnabled($userId)) {
             throw new AiDisabledForUser;
         }
+        if (strlen($this->token) < self::MIN_TOKEN_LENGTH || ! $this->isPrivateChannel()) {
+            Log::error('ai_service.misconfigured');
+
+            throw new AiServiceUnavailable('misconfigured');
+        }
 
         try {
             $response = $this->request()->post($path, $payload);
@@ -110,12 +119,32 @@ class AiServiceClient
         return $response->json() ?? [];
     }
 
+    /**
+     * El contexto financiero solo viaja dentro de la red privada, o cifrado con HTTPS.
+     */
+    private function isPrivateChannel(): bool
+    {
+        $host = strtolower(trim((string) parse_url($this->baseUrl, PHP_URL_HOST), '[]'));
+        if ($host === '') {
+            return false;
+        }
+        if (parse_url($this->baseUrl, PHP_URL_SCHEME) === 'https') {
+            return true;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return ! filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        }
+
+        return ! str_contains($host, '.') || preg_match('/\.(internal|local|localhost|test)$/', $host) === 1;
+    }
+
     private function request(): PendingRequest
     {
         return Http::baseUrl(rtrim($this->baseUrl, '/'))
             ->withHeaders(['X-AI-Service-Token' => $this->token])
             ->acceptJson()
             ->asJson()
+            ->withoutRedirecting()
             ->timeout($this->timeout)
             ->connectTimeout($this->connectTimeout);
     }

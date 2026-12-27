@@ -61,6 +61,20 @@ services:
         sync: false
       - key: MAIL_FROM_NAME
         value: "Soporte SmartBudget AI"
+      - key: FINNHUB_API_KEY
+        sync: false
+      - key: FMP_API_KEY
+        sync: false
+      - key: ODDS_API_KEY
+        sync: false
+      - key: API_SPORTS_KEY
+        sync: false
+      - key: SPORTMONKS_API_KEY
+        sync: false
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_SERVICE_TOKEN
+        sync: false
 
   # FRONTEND (Vue App)
   - type: web

@@ -37,6 +37,8 @@ T = TypeVar("T", bound=BaseModel)
 # Reintentos cuando la salida no cumple el schema (criterio: "se reintenta una vez").
 INVALID_OUTPUT_RETRIES = 1
 
+CAPABILITIES_TIMEOUT_SECONDS = 30.0
+
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 Message = dict[str, str]
@@ -94,7 +96,8 @@ class OllamaClient:
             response = await self._http.post(
                 "/api/show",
                 json={"model": model},
-                timeout=self._settings.ollama_health_timeout_seconds,
+                # Con Ollama recién iniciado tarda más que un health check.
+                timeout=CAPABILITIES_TIMEOUT_SECONDS,
             )
         except httpx.HTTPError as exc:
             raise ModelUnavailable("Ollama no está disponible") from exc

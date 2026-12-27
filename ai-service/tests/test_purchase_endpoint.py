@@ -154,7 +154,9 @@ def test_chat_detects_payment_intent(client: TestClient, fake_ollama: FakeOllama
     assert body["prompt_version"] == "purchase_check@1.0"
     assert body["purchase"]["verdict"] == "precaucion"
     assert body["purchase"]["metrics"]["amount"] == 8000.0
-    assert body["reply"] == body["purchase"]["message"]
+    # El aviso de deuda se agrega al mensaje: el contexto tiene una tarjeta con saldo pendiente.
+    assert body["reply"].startswith(body["purchase"]["message"])
+    assert "deuda pendiente de 5,000.00 MXN" in body["reply"]
     assert "(una TV)" in fake_ollama.chat_bodies()[0]["messages"][-1]["content"]
 
 

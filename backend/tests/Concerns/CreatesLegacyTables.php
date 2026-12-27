@@ -22,6 +22,7 @@ trait CreatesLegacyTables
             $table->decimal('monthly_income', 15, 2)->default(0);
             $table->integer('payday')->default(15);
             $table->boolean('ai_enabled')->default(true);
+            $table->decimal('declared_debt', 15, 2)->nullable();
             $table->timestamps();
         });
 
@@ -86,6 +87,26 @@ trait CreatesLegacyTables
             $table->date('next_billing_date')->nullable();
             $table->foreignId('category_id')->nullable();
             $table->foreignId('account_id')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('goals', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->string('name');
+            $table->decimal('target_amount', 15, 2);
+            $table->decimal('current_amount', 15, 2)->default(0);
+            $table->string('status', 50)->default('active');
+            $table->date('deadline')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('budgets', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->foreignId('category_id');
+            $table->decimal('amount', 15, 2);
+            $table->date('month');
             $table->timestamps();
         });
 
